@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build, sign and install the desktop app (LifeMac, Mac Catalyst) into
-# /Applications, then open it. The Mac's ops/install-phone.sh: one command
+# /Applications (or LIFE_MAC_APP in ops/app.env), then open it. The Mac's ops/install-phone.sh: one command
 # after any app/ change (`make mac`). Same sources and same team as the phone
 # app; the bundle id is $(LIFE_BUNDLE_ID).mac from app/local.xcconfig.
 #   ops/install-mac.sh            build + install + open
@@ -12,7 +12,7 @@
 # Needs: DEVELOPMENT_TEAM in app/local.xcconfig (setup writes it).
 set -euo pipefail
 # In a session clone (session_user: its origin is a main checkout it cannot
-# write) there is no signing setup and no /Applications: the hub builds main
+# write) there is no signing setup and no installed app: the hub builds main
 # as the owner's user on the standing approval (ops/ship.py). Land first.
 origin=$(git -C "$(dirname "$0")" remote get-url origin 2>/dev/null || true)
 if [ -d "$origin/.git" ] && [ ! -w "$origin/.git" ]; then
@@ -55,6 +55,10 @@ fi
 source ./app-identity.sh
 : "${LIFE_TEAM_ID:?set DEVELOPMENT_TEAM in app/local.xcconfig}"
 MAC_ID="$LIFE_BUNDLE_ID.mac"
+# The installed bundle (app-identity.sh: LIFE_MAC_APP, else
+# /Applications/life.app). A second install on one Mac names another path, so
+# its build never replaces the other one's app.
+MAC_APP="$LIFE_MAC_APP"
 BUILD="$ROOT/app/build-mac"
 LOG="$ROOT/ops/logs/install-mac.log"
 # The build number is the commit count, and never one this Mac already runs:
@@ -63,7 +67,7 @@ LOG="$ROOT/ops/logs/install-mac.log"
 # build's (the hub closes "Install desktop build N" cards by that number).
 N=$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)
 [ -z "$(git -C "$ROOT" status --porcelain -- app 2>/dev/null)" ] || N=$((N + 1))
-HAVE=$(defaults read /Applications/life.app/Contents/Info.plist CFBundleVersion 2>/dev/null || echo 0)
+HAVE=$(defaults read "$MAC_APP/Contents/Info.plist" CFBundleVersion 2>/dev/null || echo 0)
 case "$HAVE" in ''|*[!0-9]*) HAVE=0 ;; esac
 [ "$N" -gt "$HAVE" ] || N=$((HAVE + 1))
 mkdir -p "$ROOT/ops/logs"
@@ -83,21 +87,22 @@ codesign --verify --deep --strict "$APP"
 # The app is open: never quit it under the owner. Stage the build; --force is
 # quit-and-replace, for when the running build itself is broken.
 UPD="$HOME/Library/Application Support/life-mac"
-if [ "${1:-}" != "--force" ] && pgrep -f "^/Applications/life.app/Contents/MacOS/life" >/dev/null; then
+if [ "${1:-}" != "--force" ] && pgrep -f "^$MAC_APP/Contents/MacOS/life" >/dev/null; then
   mkdir -p "$UPD/next"
   rm -rf "$UPD/next/life.app"
   ditto "$APP" "$UPD/next/life.app"
   if ! { [ -f "$UPD/swap.pid" ] && kill -0 "$(cat "$UPD/swap.pid")" 2>/dev/null; }; then
-    nohup bash "$ROOT/ops/mac-swap.sh" >/dev/null 2>&1 &
+    nohup bash "$ROOT/ops/mac-swap.sh" "$MAC_APP" >/dev/null 2>&1 &
     disown
   fi
   echo "✔ staged build $N $(date +%F) — the open app shows Update; it goes in when the app quits"
   exit 0
 fi
-echo "▶ installing /Applications/life.app…"
+echo "▶ installing $MAC_APP…"
 osascript -e "tell application id \"$MAC_ID\" to quit" >/dev/null 2>&1 || true
-rm -rf /Applications/life.app
-ditto "$APP" /Applications/life.app
+mkdir -p "$(dirname "$MAC_APP")"
+rm -rf "$MAC_APP"
+ditto "$APP" "$MAC_APP"
 # -n: this bundle, not whichever same-id copy (a screenshot run) is up.
-[ "${1:-}" = "--no-open" ] || open -n /Applications/life.app
+[ "${1:-}" = "--no-open" ] || open -n "$MAC_APP"
 echo "✔ installed build $N $(date +%F)"

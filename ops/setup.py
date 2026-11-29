@@ -2,7 +2,7 @@
 
     ops/py.sh setup.py hub --owner Sam --usage no [--surfaces phone,desktop,web]
                                                        # ops/hub.json
-    ops/py.sh setup.py app --github samsmith [--team ABCDE12345]
+    ops/py.sh setup.py app --github samsmith [--team ABCDE12345] [--mac-app ~/Applications/life.app]
                                                        # app/local.xcconfig + ops/app.env
     ops/py.sh setup.py apns --key-id K1234ABCDE --team ABCDE12345 --key-file ~/Downloads/AuthKey_K1234ABCDE.p8
     ops/py.sh setup.py backup --bucket sam-life-backup # ops/secrets/restic.env (no keys yet)
@@ -17,6 +17,7 @@ Every file it writes is git-ignored; secrets go to ops/secrets/
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -128,6 +129,8 @@ def cmd_app(a):
         f.write("\n".join(lines))
     if not os.path.exists(APP_ENV):
         shutil.copy(os.path.join(ROOT, "ops", "app.env.example"), APP_ENV)
+    if a.mac_app is not None:
+        set_mac_app(a.mac_app)
     if os.path.exists(HUB_JSON):
         cfg = json.load(open(HUB_JSON))
         cfg["apns_bundle_id"] = bundle
@@ -135,6 +138,38 @@ def cmd_app(a):
             cfg["apns_team_id"] = a.team
         write_hub_json(cfg)
     print("wrote app/local.xcconfig: bundle %s, team %s" % (bundle, a.team or "(none: simulator only)"))
+    print("desktop app installs to " + mac_app())
+
+
+DEFAULT_MAC_APP = "/Applications/life.app"
+
+
+def mac_app():
+    """The installed desktop app, as ops/app-identity.sh finds it: the
+    environment's LIFE_MAC_APP, else the line in ops/app.env, else
+    /Applications/life.app."""
+    path = os.environ.get("LIFE_MAC_APP", "")
+    if not path and os.path.exists(APP_ENV):
+        for line in open(APP_ENV):
+            if line.startswith("LIFE_MAC_APP="):
+                words = shlex.split(line.split("=", 1)[1], comments=True)
+                path = words[0] if words else ""
+    return os.path.expandvars(os.path.expanduser(path)) if path else DEFAULT_MAC_APP
+
+
+def set_mac_app(path):
+    """LIFE_MAC_APP in ops/app.env: one line, replaced; empty removes it.
+    A second install on one Mac, under its own macOS user, names its own
+    bundle (~/Applications/life.app needs no admin rights), so its build
+    never replaces the other owner's app."""
+    path = os.path.expanduser(path.strip())
+    if path and not (os.path.isabs(path) and path.endswith(".app")):
+        sys.exit("setup: --mac-app must be a .app bundle's full path, e.g. ~/Applications/life.app")
+    lines = [l for l in open(APP_ENV).read().splitlines() if not l.startswith("LIFE_MAC_APP=")]
+    if path:
+        lines.append("LIFE_MAC_APP=" + shlex.quote(path))
+    with open(APP_ENV, "w") as f:
+        f.write("\n".join(lines) + "\n")
 
 
 def cmd_apns(a):
@@ -202,7 +237,7 @@ def cmd_show(_):
         mark(bool(cfg.get("apns_key_file")), "push key (APNs)")
         mark(os.path.exists(os.path.join(ROOT, "data", "ota", "current.json")), "an app build published (make ship)")
     if "desktop" in chosen:
-        mark(os.path.exists("/Applications/life.app"), "desktop app installed (make mac)")
+        mark(os.path.exists(mac_app()), "desktop app installed at %s (make mac)" % mac_app())
 
 
 def main():
@@ -221,6 +256,8 @@ def main():
     ap = sub.add_parser("app")
     ap.add_argument("--github", required=True, help="your GitHub username (bundle id com.<it>.life)")
     ap.add_argument("--team", default="", help="Apple Developer team id (10 chars)")
+    ap.add_argument("--mac-app", help="where the desktop app installs (default /Applications/life.app; "
+                    "a second owner on this Mac: ~/Applications/life.app; empty = the default)")
     k = sub.add_parser("apns")
     k.add_argument("--key-id", required=True)
     k.add_argument("--team", required=True)

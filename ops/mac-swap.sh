@@ -4,23 +4,31 @@
 # so the app is never pulled out from under the owner. This waits, quietly,
 # until that app is no longer running — the Install card's click or the top
 # bar's Update (MacUpdate.swift), or a plain Cmd-Q — then puts the staged
-# build in /Applications. It reopens the app only when a click asked for it
-# (the `relaunch` flag); a Cmd-Q stays quit.
+# build in place of the installed app. It reopens the app only when a click
+# asked for it (the `relaunch` flag); a Cmd-Q stays quit.
 #
-# The copy happens WHILE the app still runs: the staged build is copied to
-# /Applications/.life-next.app ahead of time (again whenever the staged plist
+# The copy happens WHILE the app still runs: the staged build is copied beside
+# the app (/Applications/.life-next.app) ahead of time (again whenever the staged plist
 # changes — a re-stage), so the swap itself is two renames a beat after the
 # quit, and `running` is re-read right before them.
+#
+#   mac-swap.sh [<installed app>]
+# The installed bundle is the argument, else LIFE_MAC_APP, else
+# /Applications/life.app. A second install on one Mac (another owner's hub
+# under its own macOS user) keeps its app under another name or folder, and
+# the copy waits beside whichever it is.
 set -uo pipefail
 DIR="$HOME/Library/Application Support/life-mac"
 NEXT="$DIR/next/life.app"
-PRE=/Applications/.life-next.app
+APP="${1:-${LIFE_MAC_APP:-/Applications/life.app}}"
+case "$APP" in /*.app) ;; *) echo "mac-swap.sh: not an absolute .app path: $APP" >&2; exit 2 ;; esac
+PRE="$(dirname "$APP")/.$(basename "$APP" .app)-next.app"
 PIDF="$DIR/swap.pid"
 mkdir -p "$DIR"
 echo $$ > "$PIDF"
 trap 'rm -f "$PIDF"' EXIT
 log() { echo "$(date '+%F %T') $*" >> "$DIR/swap.log"; }
-running() { pgrep -f "^/Applications/life.app/Contents/MacOS/life" >/dev/null; }
+running() { pgrep -f "^$APP/Contents/MacOS/life" >/dev/null; }
 stamp() { stat -f %m "$NEXT/Contents/Info.plist" 2>/dev/null || echo 0; }
 PREPPED=""
 while [ -d "$NEXT" ]; do
@@ -41,17 +49,17 @@ while [ -d "$NEXT" ]; do
     fi
   fi
   if ! running; then
-    rm -rf /Applications/life.app
-    mv "$PRE" /Applications/life.app
+    rm -rf "$APP"
+    mv "$PRE" "$APP"
     rm -rf "$NEXT" "$DIR/apply"
     if [ -f "$DIR/relaunch" ]; then
       rm -f "$DIR/relaunch"
       # -n: launch THIS bundle. A plain `open` hands the request to any
       # running app with the same bundle id (a screenshot copy in a build
       # folder), which may quit after its shot.
-      open -n /Applications/life.app
+      open -n "$APP"
     fi
-    log "swapped in $(defaults read /Applications/life.app/Contents/Info.plist CFBundleVersion 2>/dev/null)"
+    log "swapped in $(defaults read "$APP/Contents/Info.plist" CFBundleVersion 2>/dev/null)"
     exit 0
   fi
   sleep 1
