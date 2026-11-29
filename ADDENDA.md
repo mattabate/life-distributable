@@ -2059,3 +2059,8 @@ Entry format:
 - For: everyone (hub)
 - Change: Speed only. At a turn's end the hub drops the streamed text it already folded into a card; that lookup matched on the run alone, which no index covers, so it walked every session's events. It now matches on the session, the run and the kind, the `thread_events_run` index.
 - How: same merge as add-0008, then `make check`, `ops/hub.sh restart`. By hand: `hub/internal/threads/runner.go` (`finishTurn`).
+
+## add-0329 · 2026-11-28 · The desktop app's install path is a setting
+- For: everyone with a second install on one Mac (another owner under their own macOS user); the others gain nothing new, and lose nothing
+- Change: `make mac`, the Install button and the updater always put the desktop app at `/Applications/life.app`, so a second install's build replaced the first one's app. `LIFE_MAC_APP` now names the installed bundle: the environment, else `ops/app.env`, else `/Applications/life.app`. A per-user path such as `~/Applications/life.app` needs no admin rights. `ops/py.sh setup.py app ... --mac-app ~/Applications/life.app` writes the line (an empty value removes it), and `setup.py show` checks the app at that path. Since an install deletes the old bundle first, any value that is not an absolute path ending in `.app` is refused before anything runs.
+- How: same merge as add-0008, then `make check`. By hand: `ops/app-identity.sh` (`LIFE_MAC_APP`), `ops/app.env.example`, `ops/install-mac.sh`, `ops/mac-apply.sh`, `ops/mac-swap.sh` (the installed bundle is its first argument), `ops/setup.py` (`--mac-app`, `mac_app`, `set_mac_app`, `cmd_show`).
