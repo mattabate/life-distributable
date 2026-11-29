@@ -321,16 +321,18 @@ function sideItemHTML(c) {
     + (c.job && c.job.total > 0 ? `<div class="side-bar">${taskBarHTML(c.job)}</div>` : '');
 }
 
-// A session's to-do list, whole, under its cards: a hollow grey dot and the
-// task, a waiting one grey with what it waits on. Never folded under
-// "N more".
+// A session's to-do list under its cards, apart from them: a hollow grey dot
+// and the task, a waiting one grey with what it waits on. The newest two,
+// then "N more" opens the rest in place, as the cards fold.
 function sideTodosHTML(t, href) {
-  const ds = t.todos || [];
-  if (!ds.length) return '';
+  const all = [...(t.todos || [])].sort((x, y) => Number(y.id) - Number(x.id));
+  if (!all.length) return '';
+  const ds = todosOpen.has(t.id) ? all : all.slice(0, SIDE_ROWS);
+  const more = all.length > ds.length ? `<a class="side-more" href="#" onclick="event.preventDefault();toggleMoreTodos('${escJS(t.id)}')">${all.length - ds.length} more</a>` : '';
   return `<div class="side-todos">${ds.map(d => {
     const wait = d.state === 'waiting';
     return `<a class="side-item todo${wait ? ' wait' : ''}" href="${esc(href)}"><span class="side-mark"><span class="side-dot"></span></span><span class="side-tt">${mdInline(d.text, false)}${wait ? ` · ${d.note ? mdInline(d.note, false) : 'waiting'}` : ''}</span></a>`;
-  }).join('')}</div>`;
+  }).join('')}${more}</div>`;
 }
 
 // The one audio pill by a name, one state at a time: green speaking, else
@@ -380,6 +382,11 @@ const moreOpen = new Set();
 let listSide = '';
 function toggleMoreCards(id) {
   if (!moreOpen.delete(id)) moreOpen.add(id);
+  drawList(listSide, true);
+}
+const todosOpen = new Set();
+function toggleMoreTodos(id) {
+  if (!todosOpen.delete(id)) todosOpen.add(id);
   drawList(listSide, true);
 }
 

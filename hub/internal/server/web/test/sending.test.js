@@ -145,10 +145,14 @@ test('open cards only: the chat draws what is the owner\'s to act on, the full c
   const todo = todosHTML([{ id: 1, text: 'Build the tab', asked_by: 'the planner', state: 'open' }, { id: 2, text: 'Ship <it>', asked_by: '', state: 'waiting', note: 'the owner\'s <yes>' }]);
   assert.match(todo, /Build the tab <span class="muted">· from the planner<\/span>/);
   assert.match(todo, /<span class="pill">waiting<\/span>[^]*Ship &lt;it&gt; <span class="muted">· from this session · the owner&#39;s &lt;yes&gt;</);
-  // On the Sessions list the whole list is under the name, never folded.
-  const side = sideTodosHTML({ todos: [1, 2, 3, 4, 5].map(i => ({ id: i, text: 'Task ' + i, state: i === 5 ? 'waiting' : 'open', note: i === 5 ? 'a pick' : '' })) }, '#/sessions/planner');
-  assert.equal(side.match(/class="side-item todo/g).length, 5);
-  assert.match(side, /class="side-item todo wait" href="#\/sessions\/planner">[^]*Task 5 · a pick</);
+  // On the Sessions list the newest two, then "N more" opens the rest.
+  const five = { id: 'planner', todos: [1, 2, 3, 4, 5].map(i => ({ id: i, text: 'Task ' + i, state: i === 5 ? 'waiting' : 'open', note: i === 5 ? 'a pick' : '' })) };
+  const side = sideTodosHTML(five, '#/sessions/planner');
+  assert.equal(side.match(/class="side-item todo/g).length, 2);
+  assert.match(side, /class="side-item todo wait" href="#\/sessions\/planner">[^]*Task 5 · a pick<[^]*Task 4<[^]*>3 more</);
+  todosOpen.add('planner');
+  assert.equal(sideTodosHTML(five, '#/sessions/planner').match(/class="side-item todo/g).length, 5);
+  todosOpen.delete('planner');
   assert.equal(sideTodosHTML({}, '#/sessions/planner'), '');
   // A deep link to a closed card opens the full chat; to an open one, not.
   const askById = Object.fromEntries(asks.map(a => [a.id, a]));

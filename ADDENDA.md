@@ -2064,3 +2064,8 @@ Entry format:
 - For: everyone with a second install on one Mac (another owner under their own macOS user); the others gain nothing new, and lose nothing
 - Change: `make mac`, the Install button and the updater always put the desktop app at `/Applications/life.app`, so a second install's build replaced the first one's app. `LIFE_MAC_APP` now names the installed bundle: the environment, else `ops/app.env`, else `/Applications/life.app`. A per-user path such as `~/Applications/life.app` needs no admin rights. `ops/py.sh setup.py app ... --mac-app ~/Applications/life.app` writes the line (an empty value removes it), and `setup.py show` checks the app at that path. Since an install deletes the old bundle first, any value that is not an absolute path ending in `.app` is refused before anything runs.
 - How: same merge as add-0008, then `make check`. By hand: `ops/app-identity.sh` (`LIFE_MAC_APP`), `ops/app.env.example`, `ops/install-mac.sh`, `ops/mac-apply.sh`, `ops/mac-swap.sh` (the installed bundle is its first argument), `ops/setup.py` (`--mac-app`, `mac_app`, `set_mac_app`, `cmd_show`).
+
+## add-0330 · 2026-11-29 · A session's to-do list folds to its newest two
+- For: everyone (console, phone, desktop)
+- Change: On the Sessions list a role's to-do list was drawn whole under its cards, so a busy role's row ran long. It now shows the newest two, then "N more", which opens the rest in place, the way the cards already fold.
+- How: same merge as add-0008, then `make check` and `make webcheck`. By hand: `hub/internal/server/web/views/threads.js` (`sideTodosHTML`, `todosOpen`, `toggleMoreTodos`), `app/Life/Sources/ThreadRows.swift` (`todos`, `todosShown`, `todosMore`).

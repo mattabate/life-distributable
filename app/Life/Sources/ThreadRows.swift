@@ -430,8 +430,18 @@ struct ThreadRow: View {
     static let subRows = 3
     @State private var subsOpen = false
     @State private var expanded = false
-    /// The session's to-do list, whole under the cards and never folded.
-    var todos: [Todo] { Self.todos(t) }
+    @State private var todosOpen = false
+    /// The session's to-do list under the cards, apart from them, newest
+    /// first: two, then "N more" opens the rest in place, as the cards fold.
+    var todos: [Todo] {
+        Self.todos(t).sorted { (Int($0.id) ?? 0) > (Int($1.id) ?? 0) }
+    }
+    var todosShown: [Todo] { todosOpen ? todos : Array(todos.prefix(Self.rowCards)) }
+    var todosMore: some View {
+        Button { todosOpen = true } label: {
+            Text("\(todos.count - todosShown.count) more")
+        }.buttonStyle(.plain)
+    }
     static func todos(_ t: Thread) -> [Todo] {
         TodoShot.posed && t.id == ProcessInfo.processInfo.environment["LIFE_THREAD"] ? TodoShot.sample : t.todos ?? []
     }
@@ -556,7 +566,10 @@ struct ThreadRow: View {
             }
             if !todos.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(todos) { d in TodoLine(d: d) }
+                    ForEach(todosShown) { d in TodoLine(d: d) }
+                    if todos.count > todosShown.count {
+                        todosMore.font(.zoomed(size: 13.5)).foregroundStyle(Web.muted).padding(.top, 6).padding(.leading, 13)
+                    }
                 }
                 .padding(.top, items.isEmpty ? 0 : 4)
             }
@@ -606,7 +619,10 @@ struct ThreadRow: View {
                     Text(subsOpen ? "Show less" : "and \(subs.count - Self.subRows) more").font(.caption).foregroundStyle(.secondary)
                 }.buttonStyle(.plain)
             }
-            ForEach(todos) { d in TodoLine(d: d) }
+            ForEach(todosShown) { d in TodoLine(d: d) }
+            if todos.count > todosShown.count {
+                todosMore.font(.caption).foregroundStyle(.secondary)
+            }
             if let todo, !todo.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "arrow.right").font(.caption2.weight(.semibold))
