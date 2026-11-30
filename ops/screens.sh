@@ -72,6 +72,10 @@ for tab in "${TABS[@]}"; do
   # was tapped in a card's text: its tab, with the thing open (Refs.swift).
   open=""
   case "$tab" in open:*) open="${tab#open:}"; tab=sessions; name="open-$open";; esac
+  # "link" is Sessions with a posed link row; "link-open" that link's pane
+  # open on a posed chat (LinkShot; nothing is fetched or sent).
+  linkshot=""
+  case "$tab" in link) linkshot=1; tab=sessions;; link-open) linkshot=open; tab=sessions;; esac
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   # "calendar:day" / "calendar:schedule" opens the tab in that mode.
   calmode=""
@@ -79,7 +83,7 @@ for tab in "${TABS[@]}"; do
   # SEND_ERROR=decider ops/screens.sh thread:<id> — the chat opens with the
   # refused-send banner (the decider-code case) staged above the composer.
   SIMCTL_CHILD_LIFE_HUB_TOKEN="$TOKEN" SIMCTL_CHILD_LIFE_TAB="$tab" SIMCTL_CHILD_LIFE_THREAD="$thread" \
-    SIMCTL_CHILD_LIFE_COMPOSE="$compose" SIMCTL_CHILD_LIFE_MORE="$more" SIMCTL_CHILD_LIFE_MONEY="$money" SIMCTL_CHILD_LIFE_SEND_ERROR="${SEND_ERROR:-}" SIMCTL_CHILD_LIFE_OPEN="$open" SIMCTL_CHILD_LIFE_CAL_MODE="$calmode" SIMCTL_CHILD_LIFE_CAL_DAY="${LIFE_CAL_DAY:-}" SIMCTL_CHILD_LIFE_SHOT_STEPCARD="$stepcard" \
+    SIMCTL_CHILD_LIFE_COMPOSE="$compose" SIMCTL_CHILD_LIFE_MORE="$more" SIMCTL_CHILD_LIFE_MONEY="$money" SIMCTL_CHILD_LIFE_SEND_ERROR="${SEND_ERROR:-}" SIMCTL_CHILD_LIFE_OPEN="$open" SIMCTL_CHILD_LIFE_CAL_MODE="$calmode" SIMCTL_CHILD_LIFE_CAL_DAY="${LIFE_CAL_DAY:-}" SIMCTL_CHILD_LIFE_SHOT_STEPCARD="$stepcard" SIMCTL_CHILD_LIFE_SHOT_LINK="$linkshot" \
     xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null
   sleep 5   # first hub round-trips + list render (+ the push into a thread)
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$PREFIX$name.png" >/dev/null

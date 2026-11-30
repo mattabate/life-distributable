@@ -48,6 +48,12 @@ var ownerOnlyRoutes = map[string]bool{
 	"GET /api/v1/voice/ear":   true,
 	"POST /api/v1/voice/ear":  true,
 	"POST /api/v1/voice/stop": true,
+	// Doors and links (door.go, link.go): a door's key is the owner's to hand
+	// over, and a link carries the owner's words to another hub and what it
+	// shows them back.
+	"GET /api/v1/door/token":        true,
+	"GET /api/v1/links/{name}/chat": true,
+	"POST /api/v1/links/{name}/say": true,
 }
 
 // ownerSources: observations only the owner's devices make. App speech moves
@@ -80,6 +86,8 @@ var openRoutes = map[string]bool{
 	"GET /healthz":            true,
 	"GET /":                   true,
 	"GET /ota/{token}/{file}": true,
+	// Another hub's agent, with a door key and nothing else (door.go).
+	"POST /api/v1/door/say": true,
 }
 
 // wrap is one route's handler as served: behind auth and sessionLimits unless

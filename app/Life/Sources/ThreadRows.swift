@@ -664,6 +664,32 @@ struct ThreadRow: View {
     }
 }
 
+/// A link's row (GET /api/v1/links): another hub's guest chat, the same
+/// row as a person's, its title only. It carries no status or cards here;
+/// the pane shows what that hub shows (LinkView).
+struct LinkRow: View {
+    let link: HubLink
+    /// The desktop: this link is the one open on the right (a blue edge).
+    var on = false
+    var body: some View {
+        #if targetEnvironment(macCatalyst)
+        Text(link.title).font(.zoomed(size: 15, weight: .semibold)).foregroundStyle(Web.fg).lineLimit(1)
+            .padding(.horizontal, 18).padding(.top, 13).padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(on ? Web.accent.opacity(0.1) : Color.clear)
+            .background(Web.panel)
+            .overlay(alignment: .leading) { if on { Rectangle().fill(Web.accent).frame(width: 4) } }
+            .overlay(alignment: .bottom) { Rectangle().fill(Web.line).frame(height: 1) }
+            .contentShape(Rectangle())
+        #else
+        Text(link.title).font(.body.weight(.medium)).lineLimit(1)
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        #endif
+    }
+}
+
 /// One background helper of a session's turn (a shell job or a subagent), the
 /// console's taskRowHTML (the owner 2026-11-03: where are my two jobs?):
 /// its kind, what it is, how long it has run, a bar when its output counts

@@ -149,6 +149,12 @@ func (s *Server) routes() []route {
 		{"POST /api/v1/app/mac", s.macBuild, false},
 		{"POST /api/v1/app/ship", s.appShip, false},
 		{"GET /ota/{token}/{file}", s.ota, true},
+		{"POST /api/v1/door/say", s.postDoorSay, true}, // a door's key, checked inside (door.go)
+		{"GET /api/v1/door/token", s.getDoorToken, false},
+		{"GET /api/v1/doors", s.listDoors, false},
+		{"GET /api/v1/links", s.listLinks, false},
+		{"GET /api/v1/links/{name}/chat", s.getLinkChat, false},
+		{"POST /api/v1/links/{name}/say", s.postLinkSay, false},
 	}
 }
 

@@ -692,3 +692,68 @@ Over-the-air install bundle published by `ops/ota.sh` into `data/ota`
 the manifest and .ipa itself with no headers — so `{token}` must equal
 `data/ota/.token` (404 otherwise). Open `install.html` in Safari on the phone
 and tap Install; works from anywhere on the tailnet, no LAN pairing needed.
+
+## Doors and links (another hub, by the owner's hand)
+
+Two hubs whose owners know each other. Both are closed until `ops/hub.json`
+names them, and both stay on the tailnet.
+
+A **door** lets another hub's agent file a request in ONE role's chat here:
+`"doors": {"<name>": {"gen": 1, "since": "YYYY-MM-DD", "title": "<who sends>",
+"reaches": "<role key>"}}`. Its key is `d1.<name>.<hex HMAC-SHA256(hub token,
+"life-door:<name>:<gen>")>`, nothing stored: raising `gen` retires it. The
+owner reads it once and hands it over themselves. A door key opens
+`POST /api/v1/door/say` and nothing else.
+
+A **link** is this hub's side of another hub's guest door (that hub's owner
+opened it for this owner and handed over the key): `"links": {"<name>":
+{"title": "<the row's name>", "url": "https://<tailnet host>:<port>",
+"key_file": "ops/secrets/link-<name>"}}`. The hub refuses a url off the
+tailnet. Its Sessions row opens a pane that reads and writes through these
+routes. The other hub decides what its door shows. This hub serves no guest
+door of its own: a link points at a hub that answers `GET /api/v1/guest/chat`
+(`?after=&limit=` → `{messages: [{id, ts, from: you|them, text}], cards:
+[{title, say, day}]}`) and `POST /api/v1/guest/say` (`{text}`) to a Bearer
+key, and that hub's door is its own code, not this tree's.
+
+### POST /api/v1/door/say
+Bearer = a door key, never the hub token. `{text}` (1-4000 characters) → 202
+`{ok: true}`. It is filed in the chat of the door's `reaches` role as a relay
+(role system, author `door:<name>`, via `door`), never as the owner's words.
+It is fenced, and the hub's rules come after the fence. Those rules: it is a
+request, not an approval; the gate holds; what the owner must see is one card
+from that role; a new app version is an `install` ask linking `ota.url`
+(`GET /api/v1/app/install/status`). Nothing comes back through the door.
+401 without an open door's key, 400 bad text, 429 past 20 an hour or 60 a day
+(counted from the stored rows), 503 when no session holds that role. Every
+call is in the hub's log under the door's name.
+
+### GET /api/v1/door/token
+`?name=` → `{name, token}` for an open door, `Cache-Control: no-store`.
+Owner-only, and 403 to any request that names a session: a key never passes
+through a card or a chat. 404 when hub.json opens no door by that name.
+
+### GET /api/v1/doors
+→ `{doors: [{name, title, reaches, since, gen, today, last_sent?}]}`: every
+open door, how many requests it filed in the last 24 hours, and when it last
+filed one. No key is in it.
+
+### GET /api/v1/links
+→ `{links: [{name, title}]}`, by name: one Sessions row each. No address or
+key is in it.
+
+### GET /api/v1/links/{name}/chat
+`?after=&limit=` (positive integers, passed on; nothing else is) → the other
+hub's `GET /api/v1/guest/chat` answer and status as it gave them, a JSON object
+such as `{messages: [{id, ts, from: you|them, text}], cards?: [{title, say,
+day}]}`. `from` is `you` for the owner's own words. `cards` are what that hub
+shows its guest, read-only. Owner-only. 404 for no such link, 503 while
+`key_file` is missing or empty, 502 when the other hub cannot be reached or
+answers anything but JSON (a redirect is never followed: it would carry the
+key elsewhere).
+
+### POST /api/v1/links/{name}/say
+`{text}` (1-4000 characters) → the other hub's `POST /api/v1/guest/say` with
+the same text and the link's key, its answer passed through (202 `{ok}`, or
+its 401/403/429/503). Owner-only: these are the owner's words, so no session
+sends them. The same 404/503/502 as the chat.

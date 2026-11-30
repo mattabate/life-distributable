@@ -448,6 +448,23 @@ final class HubClient {
         return (data, h.mimeType ?? "application/octet-stream")
     }
     func sources() async throws -> SourcesInventory { try await request("GET", "/api/v1/sources") }
+    /// The other hubs this one is a guest of: one Sessions row each.
+    func links() async throws -> [HubLink] {
+        let r: LinkList = try await request("GET", "/api/v1/links")
+        return r.links
+    }
+    /// That hub's guest chat after message `after` (0 = from the start), and
+    /// its cards whole each time. Unique per call, so not cached.
+    func linkChat(_ name: String, after: Int = 0) async throws -> LinkChat {
+        let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+        return try await request("GET", "/api/v1/links/\(n)/chat" + (after > 0 ? "?after=\(after)" : ""), cache: false)
+    }
+    /// The owner's words into that chat (1-4000 characters); 202 `{ok}`.
+    func linkSay(_ name: String, text: String) async throws {
+        struct R: Decodable, Sendable { let ok: Bool? }
+        let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+        let _: R = try await request("POST", "/api/v1/links/\(n)/say", body: ["text": text])
+    }
     func threads(archived: Bool = false) async throws -> [Thread] { try await request("GET", archived ? Self.threadsPath + "?archived=1" : Self.threadsPath) }
     func thread(_ id: String) async throws -> Thread { try await request("GET", "/api/v1/threads/\(id)", cache: true) }
     func threadMessages(_ id: String) async throws -> [ThreadMessage] { try await request("GET", Self.messagesPath(id), cache: true) }

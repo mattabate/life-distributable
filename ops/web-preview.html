@@ -162,6 +162,16 @@
       { id: 3, kind: 'tool_use', title: 'Grep · Sunday', summary: 'Search for Sunday' },
     ],
     '/prompts': [],
+    // One link (a guest seat in another hub's chat): its row on Sessions,
+    // and #/links/planner, its open card and both sides of the chat.
+    '/links': { links: [{ name: 'planner', title: 'Planner' }] },
+    '/links/planner/chat': {
+      cards: [{ title: 'Pick a venue', say: 'Two are free that weekend; the shortlist is in the chat.', day: '2026-12-04' }],
+      messages: [
+        { id: 1, ts: iso(180), from: 'them', text: 'The call is at 2.' },
+        { id: 2, ts: iso(170), from: 'you', text: 'Works for me. Can we look at venues after?' },
+        { id: 3, ts: iso(30), from: 'them', text: 'Yes. Two are free that weekend:\n- the garden\n- the <b>old mill</b>' },
+      ] },
     '/recs': { recs: [
       { id: 'rec-11aa22bb', status: 'proposed', open: true, title: 'Book before the spring rate ends on Friday', thread_id: TRIP, message_id: 2,
         because: 'The same nights go up to **$560** after Friday.', domain: 'travel', kind: 'buy', cost_label: '$480', cost_cents: 48000,
@@ -300,7 +310,7 @@
   // Drifting from index.html is this page's own failure mode: a script
   // missing here reads "Couldn't load sessions" for every chat.
   for (const f of ['ui.js', 'tip.js', 'windows.js', 'places.js', 'composer.js', 'mic.js', 'views/asks.js', 'views/threads.js',
-                   'views/about.js', 'views/calgrid.js', 'views/calendar.js', 'views/spend.js', 'views/goals.js',
+                   'views/links.js', 'views/about.js', 'views/calgrid.js', 'views/calendar.js', 'views/spend.js', 'views/goals.js',
                    'views/recs.js', 'views/sources.js', 'views/config.js', 'views/runs.js', 'app.js']) {
     document.write(`<scr` + `ipt src="${WEB}/${f}"></scr` + `ipt>`);
   }

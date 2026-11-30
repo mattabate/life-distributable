@@ -65,6 +65,37 @@ final class DecodeTests: XCTestCase {
         XCTAssertEqual(cells.map(\.step), [false, false, false, true])
     }
 
+    func testLinks() throws {
+        let l = try decode(LinkList.self, """
+        {"links":[{"name":"planner","title":"Planner"}]}
+        """)
+        XCTAssertEqual(l.links, [HubLink(name: "planner", title: "Planner")])
+        XCTAssertEqual(l.links.first?.id, "planner")
+    }
+
+    func testLinkChat() throws {
+        let c = try decode(LinkChat.self, """
+        {"messages":[{"id":4,"ts":"2026-11-29T14:00:00Z","from":"them","text":"The call is at 2."},
+                     {"id":5,"ts":"2026-11-29T14:01:30.25Z","from":"you","text":"See you then."}],
+         "cards":[{"title":"Pick a venue","say":"Two are open.","day":"2026-12-14"},{"title":"Send the count","say":""}]}
+        """)
+        XCTAssertEqual(c.messages.map(\.id), [4, 5])
+        XCTAssertEqual(c.messages.map(\.mine), [false, true])
+        XCTAssertEqual(c.messages.first?.text, "The call is at 2.")
+        XCTAssertEqual(c.cards?.first?.day, "2026-12-14")
+        XCTAssertNil(c.cards?.last?.day)
+        XCTAssertEqual(c.cards?.last?.say, "")
+    }
+
+    /// A hub that shows its guest no cards leaves the key out.
+    func testLinkChatNoCards() throws {
+        let c = try decode(LinkChat.self, """
+        {"messages":[{"id":1,"ts":"2026-11-29T14:00:00Z","from":"them","text":"The call is at 2."}]}
+        """)
+        XCTAssertNil(c.cards)
+        XCTAssertEqual(c.messages.count, 1)
+    }
+
     func testAsk() throws {
         let a = try decode(Ask.self, """
         {"id":"ask-1a2b3c4d","created_at":"2026-08-26T09:00:00.123456Z","updated_at":"2026-08-26T09:05:00Z",

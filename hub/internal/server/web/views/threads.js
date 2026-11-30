@@ -101,9 +101,10 @@ async function drawList(activeID, reuse) {
   // on every refresh was what made the page feel slow).
   const gen = route.gen;
   listSide = activeID;
-  const [threads, b, team, open] = await Promise.all([
+  const [threads, b, team, open, extra] = await Promise.all([
     get('/threads?live=1&surface=web'), reuse && board ? board : loadBoard().catch(() => board || EMPTY_BOARD),
     get('/threads?persona=1').catch(() => []), get('/recs').catch(() => ({ recs: [] })),
+    Promise.all(listRows.map(f => f(activeID).catch(() => ''))),
   ]);
   const list = document.getElementById('list');
   if (!list || gen !== route.gen) return;
@@ -277,9 +278,15 @@ async function drawList(activeID, reuse) {
   paint(list, `
     <div class="side-top">Your team</div>
     ${rows.map(x => card(x.t, x.st, x.at)).join('')}
+    ${extra.join('')}
     ${idle.length ? `<div class="idle-grid">${idle.map(t => idleCellHTML(b, t, t.id === activeID)).join('')}</div>` : ''}
-    ${(b.threads_total || threads.length || people.length) ? '' : emptyHTML('No sessions yet.')}`);
+    ${(b.threads_total || threads.length || people.length || extra.some(Boolean)) ? '' : emptyHTML('No sessions yet.')}`);
 }
+
+// A module's whole rows on the list, after the people with a status and
+// before the idle grid: each entry is `activeID => Promise<html>` (views/
+// links.js pushes the links' rows), '' for none. One that fails draws nothing.
+const listRows = [];
 
 // The board's filing of a session (your_turn | working), else (a session
 // newer than the last board) running → working.

@@ -29,6 +29,32 @@ func sessionTokenMAC(hubToken, threadID string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// A door key is another hub's agent's (door.go, hub.json `doors`):
+// "d1.<name>.<mac>", the hub's HMAC over the name and its generation, nothing
+// stored. authorized never takes it: it opens POST /api/v1/door/say and no
+// other route, and that route takes nothing else.
+const doorTokenPrefix = "d1."
+
+func DoorToken(hubToken, name string, gen int) string {
+	h := hmac.New(sha256.New, []byte(hubToken))
+	h.Write([]byte("life-door:" + name + ":" + strconv.Itoa(gen)))
+	return doorTokenPrefix + name + "." + hex.EncodeToString(h.Sum(nil))
+}
+
+// doorKey: the open door a request's key proves ("" = none).
+func (s *Server) doorKey(r *http.Request) string {
+	rest, ok := strings.CutPrefix(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), doorTokenPrefix)
+	name, _, cut := strings.Cut(rest, ".")
+	d, open := s.cfg.Doors[name]
+	if !ok || !cut || !open || d.Gen < 1 {
+		return ""
+	}
+	if !hmac.Equal([]byte(doorTokenPrefix+rest), []byte(DoorToken(s.token, name, d.Gen))) {
+		return ""
+	}
+	return name
+}
+
 // auth accepts "Authorization: Bearer <token>" or the "life_token" cookie
 // (set by the dashboard once from a ?code=, login.go). Constant-time compare.
 // It lives here, in a gatePaths file, not in server.go: a landing that changes
