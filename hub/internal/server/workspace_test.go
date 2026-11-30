@@ -65,3 +65,45 @@ func TestWorkspaceRoutes(t *testing.T) {
 		t.Fatalf("persona list: %d %s", w.Code, w.Body)
 	}
 }
+
+// The library must not hold files no session ever reaches. A file nothing
+// else in the folder names is marked unlinked on the write and in the
+// listing; a README line clears it.
+func TestWorkspaceMarksFilesNothingLinks(t *testing.T) {
+	s := newTest(t)
+	put := func(name, text string) map[string]any {
+		t.Helper()
+		b, _ := json.Marshal(map[string]string{"text": text, "by": "owner"})
+		r := httptest.NewRequest("PUT", "/api/v1/workspace/assistant/"+name, strings.NewReader(string(b)))
+		r.Header.Set("Authorization", "Bearer secret")
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("put %s: %d %s", name, w.Code, w.Body)
+		}
+		var f map[string]any
+		json.Unmarshal(w.Body.Bytes(), &f)
+		return f
+	}
+	if f := put("taxes.md", "# Taxes"); f["unlinked"] != true {
+		t.Fatalf("a lone file is not marked: %v", f)
+	}
+	if f := put("README.md", "# Assistant\n\n| taxes.md | this year's return |"); f["unlinked"] == true {
+		t.Fatalf("README.md is the front page, never unlinked: %v", f)
+	}
+	put("notes/ledger.md", "# Ledger\n\nSee also: taxes.md")
+	if f := put("notes/README.md", "# Notes"); f["unlinked"] == true {
+		t.Fatalf("a subfolder's README.md is never unlinked: %v", f)
+	}
+	w := s.do(t, "GET", "/api/v1/workspace?persona=assistant", nil)
+	var fs []map[string]any
+	json.Unmarshal(w.Body.Bytes(), &fs)
+	got := map[string]bool{}
+	for _, f := range fs {
+		got[f["name"].(string)] = f["unlinked"] == true
+	}
+	if len(got) != 4 || got["notes/README.md"] || got["taxes.md"] || !got["notes/ledger.md"] || got["README.md"] {
+		t.Fatalf("%v", got)
+	}
+}

@@ -1256,7 +1256,32 @@ func main() {
 		if len(os.Args) >= 3 {
 			path += "?persona=" + url.QueryEscape(os.Args[2])
 		}
-		c.call("GET", path, nil)
+		code, out := c.send("GET", path, nil)
+		var pretty bytes.Buffer
+		if json.Indent(&pretty, out, "", "  ") == nil {
+			fmt.Println(pretty.String())
+		} else {
+			fmt.Println(string(out))
+		}
+		if code >= 300 {
+			os.Exit(1)
+		}
+		// A one-role listing marks the files nothing in the folder names;
+		// the count goes to stderr so stdout stays JSON for a pipe.
+		var files []struct {
+			Name     string `json:"name"`
+			Unlinked bool   `json:"unlinked"`
+		}
+		json.Unmarshal(out, &files)
+		var cut []string
+		for _, f := range files {
+			if f.Unlinked {
+				cut = append(cut, f.Name)
+			}
+		}
+		if len(cut) > 0 {
+			fmt.Fprintf(os.Stderr, "%d UNLINKED: %s. No other file names them, so a session starting at README.md never finds them. The role that owns the folder adds each a line in README.md.\n", len(cut), strings.Join(cut, ", "))
+		}
 	case "spend":
 		days := "30"
 		if len(os.Args) > 2 {

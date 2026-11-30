@@ -550,6 +550,11 @@ a.chain-w:hover, a.chain-w.on { color: var(--accent); }
 .tbar-t i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .tbar-n { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .task-log { margin: 6px 0 0 17px; font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
+/* A running approved action (ui.js actionRunHTML): a working line of its
+   own, its count and newest line under the words. */
+.run-action .working { padding-bottom: 2px; }
+.run-action .tbar, .run-action .task-doing { margin: 2px 8px 0 21px; }
+.run-action { padding-bottom: 8px; }
 .sess-tasks { display: grid; gap: 6px; margin-top: 8px; }
 .sess-tasks .task-row { padding: 5px 8px; }
 .sess-tasks .task-h { font-size: 12.5px; }

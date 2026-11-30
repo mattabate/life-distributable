@@ -373,6 +373,14 @@ function taskBarHTML(k) {
   if (!k.total) return '';
   return `<div class="tbar"><span class="tbar-t"><i style="width:${Math.round(100 * Math.min(k.done, k.total) / k.total)}%"></i></span><span class="tbar-n">${esc(taskCount(k))}</span></div>`;
 }
+// A running approved action is a working line of its own, not a helper box,
+// so the work shows while it runs: the dot, its title and age, then its count
+// and newest line. The phone's ActionProgress. Once it has run it leaves no
+// outcome card: a result that needs the owner comes as the session's own card.
+function actionRunHTML(k) {
+  const age = k.started_at ? ' · ' + esc(taskAge(k)) : '';
+  return `<div class="run-action"><div class="working"><span class="dot pulse"></span><span>Running your approved action: ${esc(k.description || 'action')}${age}</span></div>${taskBarHTML(k)}${k.doing ? `<div class="small muted task-doing">${esc(k.doing)}</div>` : ''}</div>`;
+}
 // One helper's row. `o.open`: its log is showing; `o.click`: the head's onclick.
 function taskRowHTML(k, o = {}) {
   const head = `<span class="verb">${esc(taskKind(k))}</span><span class="task-d">${esc(k.description || 'helper')}</span>${k.started_at ? `<span class="muted task-age" title="started ${esc(dayWhen(k.started_at))}">${esc(taskAge(k))}</span>` : ''}`;

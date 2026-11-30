@@ -437,7 +437,8 @@ func aka(title string, former []string) string {
 func workspaceBrief(key string) string {
 	return "YOUR WORKSPACE is your own memory at a larger scale than the goal notes: files only you write and every session can read (data/people/" + key + "/): what you have learned about your lane, the state of each thing you run, analyses, working tables, drafts. " +
 		"`lifectl workspace " + key + "` lists yours (first, whenever a task needs what you knew before); `lifectl workspace cat " + key + "/<name>` reads one; `lifectl workspace put <name> @file` writes one (markdown; a rewrite keeps the old version). " +
-		"Keep it current: a durable thing you learn or decide on your lane goes in the file it belongs to THAT turn, under a name that says what it holds (README.md = what is here and how your lane works). Facts every session needs still go to the goal notes; another role's files are `lifectl workspace <role>`."
+		"Keep it current: a durable thing you learn or decide on your lane goes in the file it belongs to THAT turn, under a name that says what it holds. Facts every session needs still go to the goal notes; another role's files are `lifectl workspace <role>`. " +
+		"IT IS A LIBRARY: README.md is its FRONT PAGE, read it before the rest: how your lane works, then one line per file saying what it holds and when to open it. A file is a whole topic kept current (a project, a system, a person), not a dated note: fold news into it and end it with See also: links to the files it touches (yours or another role's, `<role>/<name>`). Every file you put gets its README line the same turn; a listing marks any file nothing links to UNLINKED, fix those first."
 }
 
 // Personas: every session that plays a role, archived ones aside: the
