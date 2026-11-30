@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -43,6 +44,10 @@ type File struct {
 	// Head: the file's first non-empty line, ≤100 chars — what a listing
 	// shows so a session can tell what is there without reading each file.
 	Head string `json:"head,omitempty"`
+	// Unlinked: no other file in the folder names this one, so a session
+	// starting from README.md never reaches it. Set on a one-role listing
+	// and on a write; a README.md, in any subfolder, never is.
+	Unlinked bool `json:"unlinked,omitempty"`
 }
 
 var ErrForbidden = errors.New("only the session that plays this role, or the owner, writes to its workspace")
@@ -61,7 +66,14 @@ func (s *Store) Resolve(key string) string {
 
 // List: every file of one persona, or of every persona when key is "",
 // sorted by persona then name. A persona with no folder yet lists nothing.
+// A one-role listing also marks the unlinked files (markUnlinked).
 func (s *Store) List(key string) ([]File, error) {
+	return s.list(key, key != "")
+}
+
+// list: List, with the unlinked marking (which reads every file of the
+// role) only when mark is set; Count needs names alone.
+func (s *Store) list(key string, mark bool) ([]File, error) {
 	personas := []string{key}
 	if key == "" {
 		ents, err := os.ReadDir(s.Dir)
@@ -113,12 +125,42 @@ func (s *Store) List(key string) ([]File, error) {
 		}
 		return out[i].Name < out[j].Name
 	})
+	if mark && key != "" {
+		markUnlinked(filepath.Join(s.Dir, key), out)
+	}
 	return out, nil
+}
+
+// markUnlinked: the library rule. A file is linked when any other file in
+// the folder names it, by its path or its bare file name: README.md's map
+// line, a "See also" link, a mention in prose. Only the every-role listing
+// skips this (it would read every file).
+func markUnlinked(root string, files []File) {
+	texts := make(map[string]string, len(files))
+	for _, f := range files {
+		if b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(f.Name))); err == nil {
+			texts[f.Name] = string(b)
+		}
+	}
+	for i, f := range files {
+		base := path.Base(f.Name)
+		if base == "README.md" {
+			continue
+		}
+		linked := false
+		for other, t := range texts {
+			if other != f.Name && (strings.Contains(t, f.Name) || strings.Contains(t, base)) {
+				linked = true
+				break
+			}
+		}
+		files[i].Unlinked = !linked
+	}
 }
 
 // Count: how many files a persona holds (0 for none, or no folder).
 func (s *Store) Count(key string) int {
-	fs, _ := s.List(key)
+	fs, _ := s.list(key, false)
 	return len(fs)
 }
 
@@ -190,7 +232,15 @@ func (s *Store) Write(key, name string, b []byte, by string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	return File{Persona: key, Name: name, Bytes: info.Size(), UpdatedAt: info.ModTime().UTC().Format(time.RFC3339), Head: head(path)}, nil
+	f := File{Persona: key, Name: name, Bytes: info.Size(), UpdatedAt: info.ModTime().UTC().Format(time.RFC3339), Head: head(path)}
+	if all, err := s.List(key); err == nil {
+		for _, o := range all {
+			if o.Name == name {
+				f.Unlinked = o.Unlinked
+			}
+		}
+	}
+	return f, nil
 }
 
 // writeMu: Write's read-old, save-version, rename is one step, so two writes

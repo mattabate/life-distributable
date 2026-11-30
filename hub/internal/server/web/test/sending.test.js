@@ -214,6 +214,14 @@ test('the tool chain: what the turn is doing, what it waits on, its helpers', ()
   assert.deepEqual(liveTasks(th).map(k => k.id), ['b', 'act']);
   assert.deepEqual(liveTasks({ status: 'idle' }), []);
   assert.match(taskRowHTML(th.running_actions[0]), /<span class="verb">action<\/span>/);
+  // In the pane an action is its own working line, not a helper box.
+  const was = chatState.thread;
+  chatState.thread = { ...th, running_actions: [{ ...th.running_actions[0], done: 2, total: 5, doing: '2 trashed' }] };
+  paintTasks();
+  chatState.thread = was;
+  assert.match(el('run-actions').innerHTML, /Running your approved action: Trash promo mail/);
+  assert.match(el('run-actions').innerHTML, /2\/5/);
+  assert.doesNotMatch(el('run-tasks').innerHTML, /Trash promo mail/);
   // On the Sessions card each job is a grey "running" cell with its bar,
   // ahead of the cards (2026-11-05, mock B).
   const jobs = jobCells({ running_actions: [{ id: 'act', description: 'Trash promo mail', doing: '280 trashed', done: 280, total: 400 }] });

@@ -445,7 +445,7 @@ Clear unread → 204.
 
 A role's own files: what it knows of its lane, under `data/people/<persona>/`, next to the blobs. Every session reads them; only the role's own session (`by: claude:thread:<its id>`) or the owner writes, so one role's notes are never another's to edit. Every write keeps the old copy under `.versions/`. Markdown, JSON and CSV only; a name is one or two path segments of letters, digits, `.`, `-`, `_`; a file is at most 16 MB. The role is the folder, never part of the name: a name that starts with `<role>/` (the form a listing shows) is read and written as the bare name, and the hub lifts any file already under `data/people/<role>/<role>/` out at startup, the newer copy winning, the other kept in `.versions/`. All three answer 503 when the hub has no workspace folder.
 
-File: `{persona, name, bytes, updated_at, head? (the first heading or line of a markdown file)}`.
+File: `{persona, name, bytes, updated_at, head? (the first heading or line of a markdown file), unlinked?}`. `unlinked` (a one-role listing and a PUT's answer; never on README.md): no other file in the folder names this one by its path or file name, so a session starting at README.md, the role's front page, never reaches it. The fix is a line in README.md.
 
 ### GET /api/v1/workspace
 Query `persona` (a role's key or the id of a session playing it; absent = every role) → `[File]`, name order. 404 on an unknown persona.

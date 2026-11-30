@@ -726,6 +726,35 @@ struct JobProgress: View {
     }
 }
 
+/// Under a running approved action's working line: its bar with the count,
+/// then its newest line (the console's actionRunHTML).
+struct ActionProgress: View {
+    let k: TurnTask
+    var body: some View {
+        #if targetEnvironment(macCatalyst)
+        let accent = Web.accent, muted = Web.muted, size: CGFloat = 12
+        #else
+        let accent = Color.accentColor, muted = Color.secondary, size: CGFloat = 12
+        #endif
+        VStack(alignment: .leading, spacing: 3) {
+            if let t = k.total, t > 0 {
+                HStack(spacing: 8) {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(muted.opacity(0.2))
+                            Capsule().fill(accent).frame(width: g.size.width * min(1, Double(k.done ?? 0) / Double(t)))
+                        }
+                    }.frame(height: 5)
+                    Text(taskCount(k)).font(.system(size: size - 0.5, design: .monospaced)).foregroundStyle(muted)
+                }
+            }
+            if let d = k.doing, !d.isEmpty {
+                Text(d).font(.system(size: size - 0.5, design: .monospaced)).foregroundStyle(muted).lineLimit(1).truncationMode(.tail)
+            }
+        }
+    }
+}
+
 struct TaskRow<Log: View>: View {
     let k: TurnTask
     var open: Bool = false

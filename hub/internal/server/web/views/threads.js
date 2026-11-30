@@ -1185,6 +1185,7 @@ async function refreshThread(id, first) {
     <div class="msgs${full && !upcoming ? ' history' : ''}" id="msgs">
       ${groups.map(([k, h]) => `<!--k:${esc(k)}-->${h}`).join('')}
       <div class="working small muted" id="run-working" hidden></div>
+      <div class="small muted" id="run-actions" hidden></div>
       <div class="tasks small" id="run-tasks" hidden></div>
       <div class="chain small" id="run-chain" hidden></div>
     </div>
@@ -1655,10 +1656,13 @@ function paintTasks() {
   const el = document.getElementById('run-tasks'), t = chatState.thread;
   if (!el) return;
   if (taskState.id !== chatState.id) Object.assign(taskState, { id: chatState.id, open: {}, logs: {} });
-  // An action the hub runs has no log to open: its row is its newest line.
-  const tasks = liveTasks(t);
+  // An approved action the hub runs is its own working line (ui.js
+  // actionRunHTML), turn or not; the turn's helpers are the boxes under it.
+  const acts = (t && t.running_actions) || [], tasks = (t && t.turn_tasks) || [];
+  const ra = document.getElementById('run-actions');
+  if (ra) { ra.hidden = !acts.length; ra.innerHTML = acts.map(actionRunHTML).join(''); }
   el.hidden = !tasks.length;
-  el.innerHTML = tasks.map(k => k.type === 'action' ? taskRowHTML(k) : taskRowHTML(k, { open: taskState.open[k.id], click: `toggleTask('${escJS(k.id)}')`,
+  el.innerHTML = tasks.map(k => taskRowHTML(k, { open: taskState.open[k.id], click: `toggleTask('${escJS(k.id)}')`,
     log: taskState.open[k.id] ? taskLogHTML(k) : '' })).join('');
 }
 function toggleTask(id) {

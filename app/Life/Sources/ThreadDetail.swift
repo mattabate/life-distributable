@@ -666,10 +666,23 @@ struct ThreadDetail: View {
 
     /// The turn's background helpers under the working line (the console's
     /// #run-tasks), each opening to its log: a shell job's newest output
-    /// lines, a subagent's calls. An action the hub runs has no log: its row
-    /// is its newest line, turn or not.
+    /// lines, a subagent's calls. An approved action the hub runs is its own
+    /// working line, turn or not, its bar and newest line under the words
+    /// (the console's actionRunHTML). Once it has run it leaves no card.
     @ViewBuilder var taskRows: some View {
-        let tasks: [TurnTask] = thread.liveTasks
+        let running: [TurnTask] = thread.running_actions ?? []
+        ForEach(running, id: \.self) { k in
+            VStack(alignment: .leading, spacing: 3) {
+                TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                    let age = taskAge(k, now: ctx.date)
+                    workingLine(Text("Running your approved action: \(k.description ?? "action")" + (age.isEmpty ? "" : " · " + age)))
+                }
+                if k.total ?? 0 > 0 || !(k.doing ?? "").isEmpty {
+                    ActionProgress(k: k).padding(.leading, Device.isMac ? 29 : 42).padding(.trailing)
+                }
+            }.padding(.top, 4)
+        }
+        let tasks: [TurnTask] = thread.turn_tasks ?? []
         if !tasks.isEmpty {
             // The desktop's rows are boxes: both edges on the message rows',
             // not indented under the dot.
