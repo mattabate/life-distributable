@@ -88,6 +88,19 @@ final class DecodeTests: XCTestCase {
         XCTAssertEqual(c.cards?[1].say, "")
         // A card with no spoken line leaves "say" out, and the chat still reads.
         XCTAssertNil(c.cards?.last?.say)
+        XCTAssertNil(c.cards?.first?.closeLabel, "no close, no button")
+    }
+
+    /// A card that carries close gets its one button, only with its key and a
+    /// verb this app knows.
+    func testLinkCardClose() throws {
+        let c = try decode(LinkChat.self, """
+        {"messages":[],
+         "cards":[{"key":"k1","title":"Bring the list","close":"done"},{"key":"k2","title":"The menu is set","close":"read"},
+                  {"title":"No key","close":"done"},{"key":"k4","title":"Odd one","close":"approve"}]}
+        """)
+        XCTAssertEqual(c.cards?.map(\.close), ["done", "read", "done", "approve"])
+        XCTAssertEqual(c.cards?.map(\.closeLabel), ["Done", "Read it", nil, nil])
     }
 
     /// A hub that shows its guest no cards leaves the key out.

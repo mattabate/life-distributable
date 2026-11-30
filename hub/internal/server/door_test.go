@@ -163,6 +163,13 @@ func TestLink(t *testing.T) {
 		case "/api/v1/guest/say":
 			w.WriteHeader(202)
 			w.Write([]byte(`{"ok":true}`))
+		case "/api/v1/guest/cards/close":
+			if strings.Contains(gotBody, `"gone"`) {
+				w.WriteHeader(409)
+				w.Write([]byte(`{"error":"that card changed"}`))
+				return
+			}
+			w.WriteHeader(204)
 		default:
 			w.Write([]byte("<html>"))
 		}
@@ -186,6 +193,19 @@ func TestLink(t *testing.T) {
 	if w := s.do(t, "POST", "/api/v1/links/planner/say", map[string]string{"text": " what time? "}); w.Code != 202 || gotPath != "/api/v1/guest/say" || gotBody != `{"text":"what time?"}` {
 		t.Fatal("say:", w.Code, gotPath, gotBody)
 	}
+	// Close: the handle and the card's own verb go through; 204 and 409 pass back.
+	if w := s.do(t, "POST", "/api/v1/links/planner/cards/close", map[string]string{"key": "k1", "verb": "done"}); w.Code != 204 || gotPath != "/api/v1/guest/cards/close" || gotBody != `{"key":"k1","verb":"done"}` {
+		t.Fatal("close:", w.Code, gotPath, gotBody)
+	}
+	if w := s.do(t, "POST", "/api/v1/links/planner/cards/close", map[string]string{"key": "gone", "verb": "read"}); w.Code != 409 {
+		t.Fatal("close a changed card:", w.Code)
+	}
+	for _, bad := range []map[string]string{{"key": "k1", "verb": "approve"}, {"key": "", "verb": "done"}, {"key": "a b", "verb": "done"}} {
+		gotPath = ""
+		if w := s.do(t, "POST", "/api/v1/links/planner/cards/close", bad); w.Code != 400 || gotPath != "" {
+			t.Fatal("close refused here first:", bad, w.Code, gotPath)
+		}
+	}
 	if w := s.do(t, "GET", "/api/v1/links/nobody/chat", nil); w.Code != 404 {
 		t.Fatal("no such link:", w.Code)
 	}
@@ -201,7 +221,7 @@ func TestLink(t *testing.T) {
 	// A session neither reads nor writes through a link.
 	var th threads.Thread
 	json.Unmarshal(s.do(t, "POST", "/api/v1/threads", map[string]string{"prompt": "x"}).Body.Bytes(), &th)
-	for _, c := range [][2]string{{"GET", "/api/v1/links/planner/chat"}, {"POST", "/api/v1/links/planner/say"}} {
+	for _, c := range [][2]string{{"GET", "/api/v1/links/planner/chat"}, {"POST", "/api/v1/links/planner/say"}, {"POST", "/api/v1/links/planner/cards/close"}} {
 		if w := callAs(s, SessionToken(s.token, th.ID), c[0], c[1], map[string]string{"text": "hi"}); w.Code != 403 {
 			t.Errorf("%s %s from a session: %d", c[0], c[1], w.Code)
 		}

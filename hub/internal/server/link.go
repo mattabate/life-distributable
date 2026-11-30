@@ -20,8 +20,8 @@ import (
 // Links: another hub's guest door, read and written for the owner from their
 // own surfaces (hub.json `links`; config.Link). The other hub's owner opened
 // the door and handed over its key; it sits in key_file, and this hub sends it
-// on two calls only, GET /api/v1/guest/chat and POST /api/v1/guest/say, to a
-// tailnet host (config refuses any other). The answer is passed through as
+// on three calls only, GET /api/v1/guest/chat, POST /api/v1/guest/say and
+// POST /api/v1/guest/cards/close, to a tailnet host (config refuses any other). The answer is passed through as
 // JSON: the other hub decides what its door shows. Owner-only
 // (sessionlimits.go): the words are the owner's, so no session writes them,
 // and what the other hub shows its guest is the owner's to read, not a
@@ -98,6 +98,34 @@ func (s *Server) postLinkSay(w http.ResponseWriter, r *http.Request) {
 	s.linkCall(w, r.PathValue("name"), l, "POST", "/api/v1/guest/say", body)
 }
 
+// postLinkClose: POST /api/v1/links/{name}/cards/close {key, verb} — the owner
+// closing one card the other hub shows them, by that hub's handle, with the
+// verb the card itself carries (`close`: done or read), to its
+// POST /api/v1/guest/cards/close. A card with no `close` has no button.
+func (s *Server) postLinkClose(w http.ResponseWriter, r *http.Request) {
+	l, ok := s.link(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Key  string `json:"key"`
+		Verb string `json:"verb"`
+	}
+	if !decode(w, r, &in, 4<<10) {
+		return
+	}
+	if in.Key == "" || len(in.Key) > 256 || strings.ContainsFunc(in.Key, func(c rune) bool { return c <= ' ' || c > '~' }) {
+		jsonErr(w, 400, "key: that hub's handle for the card")
+		return
+	}
+	if in.Verb != "done" && in.Verb != "read" {
+		jsonErr(w, 400, "verb: done or read")
+		return
+	}
+	body, _ := json.Marshal(map[string]string{"key": in.Key, "verb": in.Verb})
+	s.linkCall(w, r.PathValue("name"), l, "POST", "/api/v1/guest/cards/close", body)
+}
+
 func (s *Server) link(w http.ResponseWriter, r *http.Request) (config.Link, bool) {
 	l, ok := s.cfg.Links[r.PathValue("name")]
 	if !ok {
@@ -130,6 +158,11 @@ func (s *Server) linkCall(w http.ResponseWriter, name string, l config.Link, met
 		return
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	out, err := io.ReadAll(io.LimitReader(resp.Body, linkBodyMax+1))
 	if err != nil || len(out) > linkBodyMax || !json.Valid(out) {
 		log.Printf("link %s: %s %s: %d, not a JSON answer", name, method, path, resp.StatusCode)

@@ -713,8 +713,9 @@ tailnet. Its Sessions row opens a pane that reads and writes through these
 routes. The other hub decides what its door shows. This hub serves no guest
 door of its own: a link points at a hub that answers `GET /api/v1/guest/chat`
 (`?after=&limit=` → `{messages: [{id, ts, from: you|them, text}], cards:
-[{key, title, say?, day}]}`; `key` is that hub's handle, never a card id) and `POST /api/v1/guest/say` (`{text}`) to a Bearer
-key, and that hub's door is its own code, not this tree's.
+[{key, title, say?, day, close?}]}`; `key` is that hub's handle, never a card id), `POST /api/v1/guest/say` (`{text}`)
+and `POST /api/v1/guest/cards/close` (`{key, verb}`) to a Bearer key, and that
+hub's door is its own code, not this tree's.
 
 ### POST /api/v1/door/say
 Bearer = a door key, never the hub token. `{text}` (1-4000 characters) → 202
@@ -745,9 +746,10 @@ key is in it.
 ### GET /api/v1/links/{name}/chat
 `?after=&limit=` (positive integers, passed on; nothing else is) → the other
 hub's `GET /api/v1/guest/chat` answer and status as it gave them, a JSON object
-such as `{messages: [{id, ts, from: you|them, text}], cards?: [{title, say,
-day}]}`. `from` is `you` for the owner's own words. `cards` are what that hub
-shows its guest, read-only. Owner-only. 404 for no such link, 503 while
+such as `{messages: [{id, ts, from: you|them, text}], cards?: [{key, title,
+say?, day, close?}]}`. `from` is `you` for the owner's own words. `cards` are
+what that hub shows its guest; only one that carries `close` can be closed
+here (below), the rest are read-only. Owner-only. 404 for no such link, 503 while
 `key_file` is missing or empty, 502 when the other hub cannot be reached or
 answers anything but JSON (a redirect is never followed: it would carry the
 key elsewhere).
@@ -755,5 +757,15 @@ key elsewhere).
 ### POST /api/v1/links/{name}/say
 `{text}` (1-4000 characters) → the other hub's `POST /api/v1/guest/say` with
 the same text and the link's key, its answer passed through (202 `{ok}`, or
-its 401/403/429/503). Owner-only: these are the owner's words, so no session
-sends them. The same 404/503/502 as the chat.
+its 429/503). Owner-only: these are the owner's words, so no session
+sends them. The same 404/503/502 as the chat; the other hub's 401 or 403 (it
+refused the link's key) is a 502 here, so the console never reads it as its
+own token refused.
+
+### POST /api/v1/links/{name}/cards/close
+`{key, verb}` → the other hub's `POST /api/v1/guest/cards/close` with the same
+body and the link's key. `key` is the card's handle from the chat; `verb` is
+the card's own `close` (`done` or `read`), and a card without one has no
+button. Its answer passed through: 204 closed (again: 204), 409 the card
+changed or is gone (read the chat again, no error), 429 its daily limit. 400
+for a bad key or verb. Owner-only, the same 404/503/502 as the chat.

@@ -7,7 +7,8 @@
 // is that chat in the chat pane, the list beside it. The other hub decides
 // what its door shows; this hub only passes it on. Everything in it is that
 // hub's words, so every string is escaped and none goes through md().
-// The pane: the open cards that hub shows its guest (read-only, no buttons),
+// The pane: the open cards that hub shows its guest (one close button on
+// those that carry `close`, nothing else),
 // then the messages, his own (`from: you`) on his side, then the box. The
 // chat is read every 10 s while the pane is open, only what is newer than
 // the last message held; the cards come whole with each answer.
@@ -16,8 +17,10 @@ registerPlace('links', { label: 'Link', view: 'views/links.js', phone: 'LinkView
 
 // name/title = the open link; msgs = every message read so far, oldest
 // first; cards = the last answer's; err = the last failed call's {error};
-// timer = the poll, cleared when the route moves on.
-const linkState = { name: '', title: '', msgs: [], cards: [], err: '', timer: 0 };
+// timer = the poll, cleared when the route moves on; reads counts the reads
+// started, and one started before the last close (below fresh) is dropped,
+// so a slow poll cannot bring a closed card back.
+const linkState = { name: '', title: '', msgs: [], cards: [], err: '', timer: 0, reads: 0, fresh: 0 };
 const LINK_POLL = 10000;
 onLeave.push(() => { clearInterval(linkState.timer); linkState.timer = 0; linkState.name = ''; });
 
@@ -82,7 +85,7 @@ async function openLink(name) {
 // was drawn and says why on one line.
 async function refreshLink(name) {
   if (linkState.name !== name) return;
-  const gen = route.gen;
+  const gen = route.gen, n = ++linkState.reads;
   const last = linkState.msgs.length ? linkState.msgs[linkState.msgs.length - 1].id : 0;
   let r;
   try {
@@ -92,7 +95,7 @@ async function refreshLink(name) {
     r = null;
     linkState.err = e.message;
   }
-  if (linkState.name !== name || gen !== route.gen) return;
+  if (linkState.name !== name || gen !== route.gen || n < linkState.fresh) return;
   if (r) {
     linkState.msgs = linkMerge(linkState.msgs, r.messages);
     linkState.cards = Array.isArray(r.cards) ? r.cards : [];
@@ -124,13 +127,38 @@ function linkBodyHTML(s) {
 }
 
 // A card the other hub shows its guest: its title, the line it says under
-// it, its day. Read-only: it is that hub's to close.
+// it, its day. One button only when the card carries `close` (done on a thing
+// to do, read on a read card) and its `key`; a decision has neither and stays
+// that hub's owner's.
+const LINK_CLOSE = { done: 'Done', read: 'Read it' };
 function linkCardHTML(c) {
+  const btn = c.key && Object.hasOwn(LINK_CLOSE, c.close)
+    ? `<div class="row"><button class="sm" data-key="${esc(c.key)}" data-verb="${esc(c.close)}" onclick="linkClose(this)">${LINK_CLOSE[c.close]}</button></div>`
+    : '';
   return `<div class="ask read link-card">
       <div class="t">${esc(c.title)}</div>
       ${c.say ? `<p class="said">${esc(c.say)}</p>` : ''}
       ${c.day ? `<div class="small muted">${esc(weekDay(c.day))}</div>` : ''}
+      ${btn}
     </div>`;
+}
+
+// Close one card by that hub's handle. Closed (204, a second tap too) drops it
+// at once; a card that changed or went (409) is just read again, no error;
+// anything else says the hub's {error} on the pane's one line.
+async function linkClose(btn) {
+  const name = linkState.name, key = btn.dataset.key, verb = btn.dataset.verb;
+  btn.disabled = true;
+  try {
+    await post(`/links/${encodeURIComponent(name)}/cards/close`, { key, verb });
+    if (linkState.name === name) {
+      linkState.cards = linkState.cards.filter(c => c.key !== key);
+      linkState.fresh = linkState.reads + 1;
+    }
+  } catch (e) {
+    if (e.status !== 409 && linkState.name === name) { linkState.err = e.message; paintLink(); btn.disabled = false; return; }
+  }
+  await refreshLink(name).catch(() => {});
 }
 
 // One message: his (`from: you`) on the right in his grey, theirs on the

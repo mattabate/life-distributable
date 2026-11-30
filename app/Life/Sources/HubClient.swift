@@ -465,6 +465,13 @@ final class HubClient {
         let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
         let _: R = try await request("POST", "/api/v1/links/\(n)/say", body: ["text": text])
     }
+    /// Close one card that hub shows, by its handle and its own `close` verb.
+    /// 204 closed (again: 204); a 409 (the card changed or went) throws with
+    /// its status, for the pane to read the chat again without an error.
+    func linkClose(_ name: String, key: String, verb: String) async throws {
+        let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+        let _: Empty = try await request("POST", "/api/v1/links/\(n)/cards/close", body: ["key": key, "verb": verb])
+    }
     func threads(archived: Bool = false) async throws -> [Thread] { try await request("GET", archived ? Self.threadsPath + "?archived=1" : Self.threadsPath) }
     func thread(_ id: String) async throws -> Thread { try await request("GET", "/api/v1/threads/\(id)", cache: true) }
     func threadMessages(_ id: String) async throws -> [ThreadMessage] { try await request("GET", Self.messagesPath(id), cache: true) }
