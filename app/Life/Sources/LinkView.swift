@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// One link's pane (shared/api.md "Doors and links"): the owner is a guest in
-/// another hub's chat. That hub's open cards first, read-only, then the chat
+/// another hub's chat. That hub's open cards first (a close button only where
+/// the card carries one), then the chat
 /// as bubbles (his own words on his side), then the box. Everything comes
 /// through this hub's `/links/{name}` routes; the other hub decides what its
 /// door shows, so nothing here is derived.
@@ -14,6 +15,12 @@ struct LinkView: View {
     @State private var draft = ""
     @State private var focused = false
     @State private var sending = false
+    /// The cards a close is in flight for, by key: their button waits.
+    @State private var closing: Set<String> = []
+    /// Reads started; one started before the last close (below `fresh`) is
+    /// dropped, so a slow poll cannot bring a closed card back.
+    @State private var reads = 0
+    @State private var fresh = 0
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -52,15 +59,44 @@ struct LinkView: View {
         }
     }
 
-    /// A card as that hub words it: the title, its spoken line, its day.
+    /// A card as that hub words it: the title, its spoken line, its day, and
+    /// one button when it carries `close` (Done, Read it); a decision has none.
     private func cardRow(_ c: LinkCard) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(c.title).font(.subheadline.weight(.semibold))
-            if let s = c.say, !s.isEmpty { Text(s).font(.subheadline).foregroundStyle(.secondary) }
-            if let d = c.day, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary) }
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(c.title).font(.subheadline.weight(.semibold))
+                if let s = c.say, !s.isEmpty { Text(s).font(.subheadline).foregroundStyle(.secondary) }
+                if let d = c.day, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let label = c.closeLabel, let key = c.key, let verb = c.close {
+                Button(label) { close(key: key, verb: verb) }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .disabled(closing.contains(key))
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Closed (204): the card goes at once, then the chat is read again. A 409
+    /// (it changed or went) only reads again; anything else says the hub's
+    /// error and keeps it up until the next poll.
+    private func close(key: String, verb: String) {
+        closing.insert(key)
+        Task {
+            defer { closing.remove(key) }
+            do {
+                try await hub.linkClose(link.name, key: key, verb: verb)
+                cards.removeAll { $0.key == key }
+                fresh = reads + 1
+            } catch let e as APIError where e.status == 409 {
+            } catch {
+                // Kept on screen: a read now would clear it.
+                self.error = error.localizedDescription
+                return
+            }
+            await load()
+        }
     }
 
     private func bubble(_ m: LinkMessage) -> some View {
@@ -103,8 +139,11 @@ struct LinkView: View {
 
     /// The new messages after the last one held, and the cards whole.
     private func load() async {
+        reads += 1
+        let n = reads
         do {
             let c = try await hub.linkChat(link.name, after: messages.last?.id ?? 0)
+            guard n >= fresh else { return }
             let held = Set(messages.map(\.id))
             messages += c.messages.filter { !held.contains($0.id) }
             cards = c.cards ?? []
@@ -146,7 +185,8 @@ enum LinkShot {
             LinkMessage(id: 3, ts: Date(timeIntervalSince1970: 1_795_000_600), from: "them", text: "The call is at 2."),
         ],
         cards: [
-            LinkCard(title: "Pick a venue", say: "Two are open on the 14th.", day: "2026-12-14"),
-            LinkCard(title: "Send the guest count"),
+            LinkCard(key: "k1", title: "Pick a venue", say: "Two are open on the 14th.", day: "2026-12-14"),
+            LinkCard(key: "k2", title: "Send the guest count", close: "done"),
+            LinkCard(key: "k3", title: "The menu is set", close: "read"),
         ])
 }

@@ -51,9 +51,10 @@ var ownerOnlyRoutes = map[string]bool{
 	// Doors and links (door.go, link.go): a door's key is the owner's to hand
 	// over, and a link carries the owner's words to another hub and what it
 	// shows them back.
-	"GET /api/v1/door/token":        true,
-	"GET /api/v1/links/{name}/chat": true,
-	"POST /api/v1/links/{name}/say": true,
+	"GET /api/v1/door/token":                true,
+	"GET /api/v1/links/{name}/chat":         true,
+	"POST /api/v1/links/{name}/say":         true,
+	"POST /api/v1/links/{name}/cards/close": true,
 }
 
 // ownerSources: observations only the owner's devices make. App speech moves

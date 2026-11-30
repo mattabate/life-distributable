@@ -69,7 +69,7 @@ test('the pane draws the cards first, then both sides of the chat, every word es
   Object.assign(linkState, { name: 'planner', msgs: [], cards: [], err: '' });
   await refreshLink('planner');
   const html = el('link-body').innerHTML;
-  // Cards: title, its line when it has one, its day; no buttons.
+  // Cards: title, its line when it has one, its day; no button without close.
   assert.match(html, /^<div class="ask read link-card">\s*<div class="t">Pick a &lt;b&gt;venue&lt;\/b&gt;<\/div>\s*<p class="said">Two are free &lt;i&gt;that&lt;\/i&gt; weekend.<\/p>\s*<div class="small muted">Fri, Dec 4<\/div>/);
   assert.match(html, /<div class="t">Send the list<\/div>\s*<\/div>/);
   assert.doesNotMatch(html, /<button/);
@@ -104,4 +104,50 @@ test('Send posts {text} to the link\'s /say and reads the chat again', async () 
   assert.deepEqual(posts.pop(), ['/links/planner/say', { text: 'See you at 2.' }]);
   await spec.after();
   assert.ok(reads.slice(n).some(u => u.startsWith('/links/planner/chat')));
+});
+
+test('a card that carries close gets one button; it closes by key, a 409 just reads again', async () => {
+  Object.assign(linkState, { name: 'planner', msgs: [], cards: [], err: '' });
+  chat.cards = [
+    { key: 'k"1', title: 'Bring the list', close: 'done' },
+    { key: 'k2', title: 'The menu is set', close: 'read' },
+    { key: 'k3', title: 'Pick a venue' },
+    { key: 'k4', title: 'Odd one', close: 'approve' },
+    { key: 'k5', title: 'Odder one', close: 'constructor' },
+  ];
+  await refreshLink('planner');
+  const html = el('link-body').innerHTML;
+  assert.equal((html.match(/<button/g) || []).length, 2, 'a decision and an unknown verb get none');
+  // A poll started before a close answers after it: its cards are dropped.
+  const all = chat.cards.slice(), real = globalThis.get;
+  let answer;
+  globalThis.get = () => { globalThis.get = real; return new Promise(r => { answer = r; }); };
+  const slow = refreshLink('planner');
+  chat.cards = all.filter(c => c.key !== 'k2');
+  await linkClose({ dataset: { key: 'k2', verb: 'read' }, disabled: false });
+  answer({ messages: [], cards: all });
+  await slow;
+  assert.ok(!linkState.cards.some(c => c.key === 'k2'), 'a stale read cannot bring a closed card back');
+  posts.pop();
+  chat.cards = all;
+  assert.match(html, /data-key="k&quot;1" data-verb="done" onclick="linkClose\(this\)">Done<\/button>/);
+  assert.match(html, /data-key="k2" data-verb="read" onclick="linkClose\(this\)">Read it<\/button>/);
+  // Closed: the card goes at once, then the chat is read again.
+  chat.cards = chat.cards.slice(1);
+  const n = reads.length;
+  await linkClose({ dataset: { key: 'k"1', verb: 'done' }, disabled: false });
+  assert.deepEqual(posts.pop(), ['/links/planner/cards/close', { key: 'k"1', verb: 'done' }]);
+  assert.ok(reads.slice(n).some(u => u.startsWith('/links/planner/chat')));
+  assert.ok(!linkState.cards.some(c => c.key === 'k"1'));
+  // 409: no error line, just a fresh read. Another failure says its {error}.
+  const saved = globalThis.post;
+  globalThis.post = async () => { const e = new Error('that card changed'); e.status = 409; throw e; };
+  await linkClose({ dataset: { key: 'k2', verb: 'read' }, disabled: false });
+  assert.equal(linkState.err, '');
+  globalThis.post = async () => { const e = new Error('too many <today>'); e.status = 429; throw e; };
+  const b = { dataset: { key: 'k2', verb: 'read' }, disabled: false };
+  await linkClose(b);
+  globalThis.post = saved;
+  assert.match(el('link-body').innerHTML, /<div class="small err">too many &lt;today&gt;<\/div>/);
+  assert.equal(b.disabled, false, 'it can be tapped again');
 });

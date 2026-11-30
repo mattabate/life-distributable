@@ -2079,3 +2079,8 @@ Entry format:
 - For: everyone who applied add-0331 (phone)
 - Offer: The other hub may leave a card's spoken line out, and may give each card a handle. The phone read every card as having a line, so one card without it left the whole link pane empty. Now it reads either, and keeps the handle.
 - How: same merge as add-0008, then `make check`. By hand: `app/Life/Sources/Models.swift` (`LinkCard`: `key`, `say` optional), `LinkView.swift` (`cardRow`), `DecodeTests.swift` (`testLinkChat`), `shared/api.md` ("Doors and links").
+
+## add-0333 · 2026-11-29 · Done and Read it on a link's cards
+- For: everyone who applied add-0331 (console, phone)
+- Offer: The other hub can now mark a card as yours to close. On a thing to do, that is Done. On a card to read, it is Read it. That card gets one button in the link pane, and a tap closes it there. A decision still has no button, so it stays with that hub's owner. If the card changed or went, the pane just reads the chat again.
+- How: same merge as add-0008, then `make check` and `make webcheck`, then `ops/hub.sh restart`. By hand: `hub/internal/server/link.go` (`postLinkClose`; `linkCall` passes a 204), `routes.go` (`POST /api/v1/links/{name}/cards/close`), `sessionlimits.go` (`ownerOnlyRoutes`), `door_test.go`, `shared/api.md` ("Doors and links"), `web/views/links.js` (`linkClose`, `LINK_CLOSE`), `web/test/links.test.js`, `ops/web-preview.html`; on the phone `HubClient.swift` (`linkClose`), `Models.swift` (`LinkCard`: `close`, `closeLabel`), `LinkView.swift` (`cardRow`, `close`), `DecodeTests.swift` (`testLinkCardClose`).

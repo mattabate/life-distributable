@@ -1499,6 +1499,18 @@ struct LinkCard: Codable, Hashable {
     /// Its spoken line; absent or "" when it has none.
     var say: String?
     var day: String?
+    /// How the guest closes it: "done" or "read"; absent on a decision,
+    /// which gets no button.
+    var close: String?
+    /// The button's word, or nil for no button (no key, or no verb it knows).
+    var closeLabel: String? {
+        guard key?.isEmpty == false else { return nil }
+        switch close {
+        case "done": return "Done"
+        case "read": return "Read it"
+        default: return nil
+        }
+    }
 }
 
 // MARK: - Recommendations (GET /api/v1/recs, /recs/stats)

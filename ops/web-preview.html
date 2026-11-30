@@ -166,7 +166,9 @@
     // and #/links/planner, its open card and both sides of the chat.
     '/links': { links: [{ name: 'planner', title: 'Planner' }] },
     '/links/planner/chat': {
-      cards: [{ title: 'Pick a venue', say: 'Two are free that weekend; the shortlist is in the chat.', day: '2026-12-04' }],
+      cards: [{ key: 'k1', title: 'Pick a venue', say: 'Two are free that weekend; the shortlist is in the chat.', day: '2026-12-04' },
+        { key: 'k2', title: 'Send the guest count', close: 'done' },
+        { key: 'k3', title: 'The menu is set', close: 'read' }],
       messages: [
         { id: 1, ts: iso(180), from: 'them', text: 'The call is at 2.' },
         { id: 2, ts: iso(170), from: 'you', text: 'Works for me. Can we look at venues after?' },
