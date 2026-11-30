@@ -56,7 +56,7 @@ struct LinkView: View {
     private func cardRow(_ c: LinkCard) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(c.title).font(.subheadline.weight(.semibold))
-            if !c.say.isEmpty { Text(c.say).font(.subheadline).foregroundStyle(.secondary) }
+            if let s = c.say, !s.isEmpty { Text(s).font(.subheadline).foregroundStyle(.secondary) }
             if let d = c.day, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
@@ -147,6 +147,6 @@ enum LinkShot {
         ],
         cards: [
             LinkCard(title: "Pick a venue", say: "Two are open on the 14th.", day: "2026-12-14"),
-            LinkCard(title: "Send the guest count", say: ""),
+            LinkCard(title: "Send the guest count"),
         ])
 }

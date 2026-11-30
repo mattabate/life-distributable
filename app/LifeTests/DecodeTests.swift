@@ -77,14 +77,17 @@ final class DecodeTests: XCTestCase {
         let c = try decode(LinkChat.self, """
         {"messages":[{"id":4,"ts":"2026-11-29T14:00:00Z","from":"them","text":"The call is at 2."},
                      {"id":5,"ts":"2026-11-29T14:01:30.25Z","from":"you","text":"See you then."}],
-         "cards":[{"title":"Pick a venue","say":"Two are open.","day":"2026-12-14"},{"title":"Send the count","say":""}]}
+         "cards":[{"key":"k1","title":"Pick a venue","say":"Two are open.","day":"2026-12-14"},{"title":"Send the count","say":""},{"key":"k3","title":"Bring the list","day":"2026-12-20"}]}
         """)
         XCTAssertEqual(c.messages.map(\.id), [4, 5])
         XCTAssertEqual(c.messages.map(\.mine), [false, true])
         XCTAssertEqual(c.messages.first?.text, "The call is at 2.")
         XCTAssertEqual(c.cards?.first?.day, "2026-12-14")
-        XCTAssertNil(c.cards?.last?.day)
-        XCTAssertEqual(c.cards?.last?.say, "")
+        XCTAssertEqual(c.cards?.first?.key, "k1")
+        XCTAssertNil(c.cards?[1].day)
+        XCTAssertEqual(c.cards?[1].say, "")
+        // A card with no spoken line leaves "say" out, and the chat still reads.
+        XCTAssertNil(c.cards?.last?.say)
     }
 
     /// A hub that shows its guest no cards leaves the key out.

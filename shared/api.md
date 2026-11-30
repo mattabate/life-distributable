@@ -713,7 +713,7 @@ tailnet. Its Sessions row opens a pane that reads and writes through these
 routes. The other hub decides what its door shows. This hub serves no guest
 door of its own: a link points at a hub that answers `GET /api/v1/guest/chat`
 (`?after=&limit=` → `{messages: [{id, ts, from: you|them, text}], cards:
-[{title, say, day}]}`) and `POST /api/v1/guest/say` (`{text}`) to a Bearer
+[{key, title, say?, day}]}`; `key` is that hub's handle, never a card id) and `POST /api/v1/guest/say` (`{text}`) to a Bearer
 key, and that hub's door is its own code, not this tree's.
 
 ### POST /api/v1/door/say
