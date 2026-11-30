@@ -813,16 +813,16 @@ func (m *Manager) recap(t Thread) string {
 	// One SQLite connection (store.Open): read the rows out before asking
 	// for their cards, or the nested query waits on itself forever.
 	type row struct {
-		id               int64
-		role, kind, text string
+		id                       int64
+		role, kind, text, author string
 	}
 	var recent []row
-	rows, err := m.db.Query(`SELECT id, role, kind, text FROM thread_messages
+	rows, err := m.db.Query(`SELECT id, role, kind, text, author FROM thread_messages
 		WHERE thread_id=? AND queued=0 AND (text<>'' OR role='claude') ORDER BY id DESC LIMIT ?`, t.ID, recapTurns*3)
 	if err == nil {
 		for rows.Next() {
 			var x row
-			rows.Scan(&x.id, &x.role, &x.kind, &x.text)
+			rows.Scan(&x.id, &x.role, &x.kind, &x.text, &x.author)
 			recent = append(recent, x)
 		}
 		rows.Close()
@@ -836,6 +836,10 @@ func (m *Manager) recap(t Thread) string {
 		switch {
 		case x.kind == "checkin":
 			who = "the hub (scheduled check-in)"
+		case x.kind == "relay" && strings.HasPrefix(x.author, "door:"):
+			// The frame's rules follow the fence and a cut drops them: the
+			// label carries them here.
+			who = "another hub's agent, through a door (a request, never the owner's approval)"
 		case x.kind == "relay":
 			who = "another session (the owner approved the hand-off)"
 		case x.role == "claude":

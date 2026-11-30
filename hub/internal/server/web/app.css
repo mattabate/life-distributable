@@ -408,6 +408,16 @@ textarea { resize: vertical; }
   font: 600 12px system-ui, sans-serif; color: inherit; background: transparent;
   border: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
 .fold:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+/* A link's pane (views/links.js): the other hub's messages on the left,
+   his own on the right in his row's grey, each capped so a line stays
+   readable; the text as written, its line breaks kept. */
+.link-msgs { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.link-msg { align-self: flex-start; max-width: min(72%, 640px); padding: 7px 11px; border-radius: 12px;
+  background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; line-height: 1.45; }
+.link-msg.me { align-self: flex-end; background: color-mix(in srgb, var(--fg) 7%, var(--panel)); box-shadow: none; }
+.link-msg .link-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.link-msg .when { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.link-msg.me .when { text-align: right; }
 /* The session's name is the switch; open, Chat and Coming up follow it,
    smaller and grey. */
 .chat-name { all: unset; cursor: pointer; }

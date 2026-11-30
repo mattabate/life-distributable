@@ -16,7 +16,9 @@ one endpoint's contract.
   hub's only outbound call is the opt-in weekly heartbeat to the project's
   PostHog (`hub/internal/usage`, `usage_host` overrides; off unless the
   owner said yes at setup; the app's Settings switches it), which carries
-  counts only.
+  counts only. A `links` entry in hub.json adds one more, by the owner's
+  hand only: another hub's guest door on the tailnet, which gets the owner's
+  own words from that link's pane and nothing else (`server/link.go`).
 - The hub binds only to the Tailscale interface. Nothing public-facing, ever.
 - Gate (hub-enforced): money, delete, contact, share, push →
   `lifectl propose`. Approval needs the decider code, which only the owner

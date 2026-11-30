@@ -1459,6 +1459,45 @@ struct SourcesInventory: Codable {
     var groups: [SourceGroup]
 }
 
+// MARK: - Links (GET /api/v1/links, /links/{name}/chat)
+//
+// This hub's side of another hub's guest door: one Sessions row each, and a
+// pane that reads and writes that hub's guest chat. Not `Link`: that name
+// is SwiftUI's.
+struct HubLink: Codable, Identifiable, Hashable {
+    var name: String
+    /// The row's name, from hub.json.
+    var title: String
+    var id: String { name }
+}
+
+struct LinkList: Codable {
+    var links: [HubLink]
+}
+
+/// The other hub's guest chat, passed through as it gave it.
+struct LinkChat: Codable {
+    var messages: [LinkMessage]
+    /// What that hub shows its guest, read-only; absent when it shows none.
+    var cards: [LinkCard]?
+}
+
+struct LinkMessage: Codable, Identifiable, Hashable {
+    var id: Int
+    var ts: Date
+    /// `you` = the owner's own words, `them` = the other side.
+    var from: String
+    var text: String
+    var mine: Bool { from == "you" }
+}
+
+struct LinkCard: Codable, Hashable {
+    var title: String
+    /// Its spoken line; "" when it has none.
+    var say: String
+    var day: String?
+}
+
 // MARK: - Recommendations (GET /api/v1/recs, /recs/stats)
 //
 // The pull half of the system: an ask notifies and closes when the deed is

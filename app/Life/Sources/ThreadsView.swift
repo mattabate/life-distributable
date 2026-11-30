@@ -36,6 +36,9 @@ struct ThreadsView: View {
     /// on top of whatever chat he is reading, so Back returns to it.
     @Environment(RefNav.self) private var nav
     @State private var path = NavigationPath()
+    /// The other hubs' guest chats the owner holds a key to (GET /links):
+    /// one row each after the people's rows, by the hub's order.
+    @State private var links: [HubLink] = LinkShot.posed ? [LinkShot.link] : []
 
     /// Who needs what from him, decided in ONE place — the hub. The board
     /// below, the red oval on the tab bar and the web console all read this
@@ -175,17 +178,22 @@ struct ThreadsView: View {
         /// 02:03: "before… a more efficient use of space, putting these like
         /// 2 in a row… maybe with idle, we could put them 2 in a row").
         case pair([Thread])
+        case link(HubLink)
         var id: String {
             switch self {
             case .row(let t, _, _): t.id
             case .pair(let ts): "pair " + ts.map(\.id).joined(separator: " ")
+            case .link(let l): "link " + l.name
             }
         }
     }
-    /// Every person once: the rows by status, then the idle pairs (`ranked`).
+    /// The link open on the right instead of a chat; a chat opened clears it.
+    @State private var openLink: HubLink?
+    /// Every person once: the rows by status, the links, then the idle pairs (`ranked`).
     private var macItems: [MacItem] {
         let r = ranked
         return r.rows.map { MacItem.row($0.t, $0.s, $0.recs) }
+            + links.map { MacItem.link($0) }
             + stride(from: 0, to: r.idle.count, by: 2).map { .pair(Array(r.idle[$0..<min($0 + 2, r.idle.count)])) }
     }
     private var macBody: some View {
@@ -226,6 +234,9 @@ struct ThreadsView: View {
                             }
                             .background(Web.panel)
                             .overlay(alignment: .bottom) { Rectangle().fill(Web.line).frame(height: 1) }
+                        case .link(let l):
+                            LinkRow(link: l, on: openLink == l)
+                                .onTapGesture { selected = nil; openLink = l }
                         }
                     }
                     // No other row: the sessions that are not people have no
@@ -234,7 +245,7 @@ struct ThreadsView: View {
                     // for getting back to those sessions"; the "All sessions
                     // · 850" link, and the Legacy box that stood in for it
                     // for one evening, went). They stay in the hub.
-                    if threads.isEmpty && error == nil {
+                    if threads.isEmpty && links.isEmpty && error == nil {
                         Text("No sessions yet").font(.subheadline).foregroundStyle(.secondary).padding(18)
                     }
                 }
@@ -245,7 +256,9 @@ struct ThreadsView: View {
             .task { await load() }
             .frame(width: 380)
             Divider().ignoresSafeArea()
-            if let s = selected {
+            if let l = openLink {
+                NavigationStack { LinkView(link: l).id(l.name) }
+            } else if let s = selected {
                 NavigationStack(path: $path) {
                     ThreadDetail(thread: s.thread, focusMessage: s.message, focusCard: s.card, armOnOpen: s.arm)
                         // Keyed on the session, not the card: another card of the
@@ -265,8 +278,9 @@ struct ThreadsView: View {
                     .id(snap.deskGen)
             }
         }
-        .onChange(of: snap.deskGen) { _, _ in path = NavigationPath(); selected = nil }
-        .onChange(of: nav.card, initial: true) { _, c in if let c { nav.card = nil; path = NavigationPath(); selected = c } }
+        .onChange(of: snap.deskGen) { _, _ in path = NavigationPath(); selected = nil; openLink = nil }
+        .onChange(of: selected) { _, s in if s != nil { openLink = nil } }
+        .onChange(of: nav.card, initial: true) { _, c in if let c { nav.card = nil; path = NavigationPath(); openLink = nil; selected = c } }
         .onChange(of: openAsk) { _, o in if let o { openAsk = nil; selected = o } }
         .onChange(of: selected?.thread.id) { _, id in if resumed { MacResume.save(thread: id) } }
         .sheet(isPresented: $composing) { NewThreadSheet { await load() } }
@@ -276,7 +290,7 @@ struct ThreadsView: View {
     /// over the job, a line between the two; the open one a blue edge and tint.
     private func idleCell(_ t: Thread, divider: Bool) -> some View {
         let on = selected?.thread.id == t.id
-        return Button { selected = OpenAsk(thread: t, message: nil) } label: {
+        return Button { openLink = nil; selected = OpenAsk(thread: t, message: nil) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 // Speaking or waiting is a pill only, so an idle person wears
                 // it here, on the cell's right edge at the status column's
@@ -319,6 +333,7 @@ struct ThreadsView: View {
             // A session row is a value link, so its chat is built on tap,
             // not with every row (ThreadRow).
             .navigationDestination(for: OpenAsk.self) { ThreadDetail(thread: $0.thread, focusMessage: $0.message, focusCard: $0.card, armOnOpen: $0.arm) }
+            .navigationDestination(for: HubLink.self) { LinkView(link: $0) }
         }
     }
 
@@ -329,10 +344,13 @@ struct ThreadsView: View {
     @ViewBuilder private var sessionsSections: some View {
         let r = ranked
         let idle = r.idle
-        if !r.rows.isEmpty {
+        if !r.rows.isEmpty || !links.isEmpty {
             Section {
                 ForEach(r.rows, id: \.t.id) { x in
                     ThreadRow(t: x.t, board: turn, subs: subs(x.t), status: x.s, recs: x.recs)
+                }
+                ForEach(links) { l in
+                    LinkRow(link: l).onTapGesture { path.append(l) }
                 }
             }
         }
@@ -350,7 +368,7 @@ struct ThreadsView: View {
                 }
             }
         }
-        if (turn.threads_total ?? threads.count) == 0 && error == nil {
+        if (turn.threads_total ?? threads.count) == 0 && links.isEmpty && error == nil {
             Section {
                 Text("No sessions yet").font(.subheadline).foregroundStyle(.secondary)
             }
@@ -389,7 +407,21 @@ struct ThreadsView: View {
     /// Pull-to-refresh and "after I changed something": one store refresh.
     /// The 6s tick lives in RootView, not here.
     func load() async {
+        #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
+        // The posed link pane (LinkShot) needs no hub, so it opens first,
+        // once the stack is up.
+        if LinkShot.opened, path.isEmpty {
+            try? await Task.sleep(for: .seconds(1))
+            #if targetEnvironment(macCatalyst)
+            openLink = LinkShot.link
+            #else
+            path.append(LinkShot.link)
+            #endif
+        }
+        #endif
         await store.refresh(hub)
+        // An older hub has no /links: a failed read keeps the rows it had.
+        if !LinkShot.posed, let l = try? await hub.links() { links = l }
         #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
         // ops/screens.sh (ops/mac-screens.sh) thread:<id> opens that session, so an agent can
         // screenshot the conversation itself and not just the board.

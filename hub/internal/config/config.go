@@ -47,6 +47,25 @@ func onTailnet(addr string) bool {
 	return false
 }
 
+// Door: one open door into this hub. Gen is its key's generation, 1 or more:
+// raising it retires the key handed out. Since is the day it opened. Reaches
+// is the role key whose chat its words land in; Title names the sender to it.
+type Door struct {
+	Gen     int    `json:"gen"`
+	Since   string `json:"since"`
+	Title   string `json:"title"`
+	Reaches string `json:"reaches"`
+}
+
+// Link: another hub's guest door. URL is that hub's https://host:port on the
+// tailnet; KeyFile holds the key its owner handed over (relative = under the
+// checkout, normally ops/secrets/link-<name>).
+type Link struct {
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	KeyFile string `json:"key_file"`
+}
+
 type Project struct {
 	Name string `json:"name"`
 	Dir  string `json:"dir"`
@@ -155,6 +174,12 @@ type Config struct {
 	SessionTmuxBin     string `json:"session_tmux_bin,omitempty"`
 	SessionWorktrees   string `json:"session_worktrees,omitempty"`
 	SessionProjectsDir string `json:"session_projects_dir,omitempty"`
+	// Doors: other hubs' agents that may file a request in one role's chat
+	// here, by key name (server/door.go). Empty = no door is open.
+	Doors map[string]Door `json:"doors,omitempty"`
+	// Links: other hubs' guest doors this hub reads and writes for the owner,
+	// by name (server/link.go), each a row on Sessions. Empty = none.
+	Links map[string]Link `json:"links,omitempty"`
 	// Root is the repo checkout (~/life), derived at load time from the
 	// config file's location (<root>/ops/hub.json); never written in the file.
 	Root string `json:"-"`
@@ -227,6 +252,7 @@ func Load(path string) (*Config, error) {
 	if _, err := c.Zone(); err != nil {
 		bad = append(bad, fmt.Sprintf("time_zone %q: %v", c.TimeZone, err))
 	}
+	bad = append(bad, c.checkDoors()...)
 	if len(bad) > 0 {
 		return nil, fmt.Errorf("%s: %s", path, strings.Join(bad, "; "))
 	}

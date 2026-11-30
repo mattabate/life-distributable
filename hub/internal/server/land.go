@@ -163,6 +163,9 @@ var gatePaths = []string{
 	"hub/internal/server/land.go",          // this lane and this list
 	"hub/internal/server/sessionlimits.go", // the owner-only routes, the open-route list
 	"hub/internal/server/sessiontoken.go",  // auth: who the hub takes for the owner or a session
+	"hub/internal/server/door.go",          // where another hub's agent files a request
+	"hub/internal/server/link.go",          // what this hub sends another hub
+	"hub/internal/threads/door.go",         // the rules a door's request carries
 	"hub/internal/sched",                   // the tool-grant check
 	"hub/internal/threads/runner.go",       // how a session is started
 	"hub/cmd/hub/main.go",                  // the free-shell list, the wiring
