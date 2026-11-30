@@ -506,3 +506,43 @@ and macOS lets a process read the environment of another process of the
 same user, so one session could take another's token and act as it (the
 gate still needs the decider code). The separate user walls sessions off
 from the owner's account, not from each other.
+
+## Optional: keep the hub up with no one signed in
+
+Off by default. A Mac starts its launch agents only for a user who is
+signed in, and after a restart macOS signs in at most one user by itself.
+So on a Mac that two owners share, or one that restarts while nobody is at
+it, the second owner's hub stays down until they sign in. Daemon mode
+moves the hub, keep-awake, the cert renewal and the nightly backup (if
+loaded) to system daemons that start at boot and still run as the owner's
+own user. Root only loads them.
+
+What it costs: a daemon has no login session, so
+
+- Claude signs in from a token file, not the Keychain;
+- the mic and spoken lines (the `ear` agent) work only while the owner is
+  signed in;
+- a desktop build installs but does not open; it is there at the next
+  sign-in.
+
+Tailscale must also be up with this user signed out: another user signed in
+with Tailscale running, or Tailscale's system daemon. The monthly cert
+renewal may not reach the Tailscale app while this user is signed out; the
+hub asks 21 days before the cert runs out, and `bash ops/renew-cert.sh` in a
+Terminal renews it. The owner types these
+in a Terminal:
+
+1. **Claude's token.** `claude setup-token` and sign in. Save the token it
+   prints with `umask 077; cat > ~/.claude-token`, then paste, Return,
+   Ctrl-D.
+2. **Switch.** `bash ops/hub.sh daemon` (asks for the Mac password). It
+   checks the token with one short Claude turn, then moves the jobs.
+   **Verify:** `bash ops/hub.sh status` says "runs as: a daemon" and the
+   health check answers. Restart the Mac without signing in as this user:
+   the console still opens from the phone.
+
+`ops/hub.sh restart` works as before, from sessions too (no sudo). A
+change to the daemons themselves (`install`, `install-backup`) is the
+owner's, in a Terminal. To go back: `bash ops/hub.sh agent`. A new token
+(they expire after a year) is the same step 1, then
+`bash ops/hub.sh restart`.
