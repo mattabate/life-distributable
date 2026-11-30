@@ -1492,9 +1492,12 @@ struct LinkMessage: Codable, Identifiable, Hashable {
 }
 
 struct LinkCard: Codable, Hashable {
+    /// That hub's handle for the card, never its id; it changes when the
+    /// card's words do. Absent from a hub that sends none.
+    var key: String?
     var title: String
-    /// Its spoken line; "" when it has none.
-    var say: String
+    /// Its spoken line; absent or "" when it has none.
+    var say: String?
     var day: String?
 }
 
