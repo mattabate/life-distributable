@@ -9,6 +9,7 @@ import (
 )
 
 func TestRunAsOffIsPlainTmux(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
 	var got string
 	m := &Manager{ClaudeBin: "/hub/claude", Run: func(n string, a ...string) ([]byte, error) {
 		got = strings.Join(append([]string{n}, a...), " ")
@@ -29,6 +30,7 @@ func TestRunAsOffIsPlainTmux(t *testing.T) {
 // #263: a session as the hub's own user gets ops/bin first on PATH too, so
 // its bare `lifectl` grant finds the command; never the token line.
 func TestRunAsOffStillPutsOpsBinOnPath(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
 	m := &Manager{FeedBin: "/repo/ops/bin/lifectl"}
 	env := m.sessionUserEnv()
 	if !strings.Contains(env, "PATH=") || !strings.Contains(env, "/repo/ops/bin") || !strings.HasSuffix(env, `:"$PATH"`) {
@@ -36,6 +38,34 @@ func TestRunAsOffStillPutsOpsBinOnPath(t *testing.T) {
 	}
 	if strings.Contains(env, "CLAUDE_CODE_OAUTH_TOKEN") {
 		t.Fatalf("off: token line in %q", env)
+	}
+}
+
+// A hub run as a daemon (ops/hub.sh daemon) has the token in its own
+// environment; its sessions' shells read ~/.claude-token at each start, since
+// the tmux server keeps the environment it began with. Without the file, or
+// without the daemon's variable, nothing is added.
+func TestDaemonHubSessionsReadTheTokenFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "from-the-daemon")
+	m := &Manager{FeedBin: "/repo/ops/bin/lifectl"}
+	if env := m.sessionUserEnv(); strings.Contains(env, "CLAUDE_CODE_OAUTH_TOKEN") {
+		t.Fatalf("no file: env %q", env)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".claude-token"), []byte("tok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := m.sessionUserEnv()
+	if !strings.Contains(env, `CLAUDE_CODE_OAUTH_TOKEN="$(cat "$HOME/.claude-token")"`) || !strings.Contains(env, "/repo/ops/bin") {
+		t.Fatalf("daemon: env %q", env)
+	}
+	if strings.Contains(env, "from-the-daemon") {
+		t.Fatalf("the value itself is in %q", env)
+	}
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
+	if env := m.sessionUserEnv(); strings.Contains(env, "CLAUDE_CODE_OAUTH_TOKEN") {
+		t.Fatalf("agent hub: env %q", env)
 	}
 }
 

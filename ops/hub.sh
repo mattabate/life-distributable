@@ -9,6 +9,8 @@
 #   hub.sh url       print the console URL with a one-minute login code (first visit; a Terminal only)
 #   hub.sh web       open the console in the browser (sets the cookie for a year)
 #   hub.sh token     print the owner's hub token, for Apple Passwords (a Terminal only)
+#   hub.sh daemon    Mac, optional: run the hub with no one signed in (a Terminal, sudo)
+#   hub.sh agent     back from daemon to launch agents (a Terminal, sudo)
 # On Linux the same commands drive systemd user units in ~/.config/systemd/user
 # (life-hub.service, life-renewcert.timer, life-backup.timer) instead.
 set -euo pipefail
@@ -16,8 +18,27 @@ cd "$(dirname "$0")"
 SELF="$PWD/hub.sh"
 ROOT=$(cd .. && pwd)
 UID_=$(id -u)
+ME=$(id -un)
 OS=$(uname -s)
 AGENTS=~/Library/LaunchAgents
+# Daemon mode (SETUP.md, "Optional: keep the hub up with no one signed in"):
+# a launch agent runs only while its user is signed in, and macOS signs in
+# one user by itself after a restart, so a second owner on a shared Mac lost
+# their hub at every restart. `hub.sh daemon` moves the hub, keepawake,
+# renewcert (and backup, if loaded) to /Library/LaunchDaemons as
+# com.life.<job>.<user>, run as this user: they start at boot. The suffix
+# keeps two owners' daemons apart. What a daemon has no login session for:
+# the login Keychain (so Claude signs in from ~/.claude-token, a
+# `claude setup-token` token, exported to the hub and so to its sessions and
+# jobs), the mic and speech (the ear agent stays a launch agent: it runs only
+# while the owner is signed in), and opening apps (install-mac.sh installs
+# without opening). Root only loads the plists; every job runs as the owner.
+DAEMONS=/Library/LaunchDaemons
+dpath() { echo "$DAEMONS/$1.$ME.plist"; }                 # $1 = agent label
+is_daemon() { [[ $OS == Darwin && -f $(dpath com.life.hub) ]]; }
+# The hub's own process (the daemon's bash execs it, so its argv is this).
+# Empty, never a failure, when it is down (set -e would end the caller).
+hub_pid() { pgrep -U "$UID_" -f "^$ROOT/ops/bin/hub -config $ROOT/ops/hub.json" | head -1 || true; }
 # cfg <key>: one hub.json value (plutil on a Mac, jq on Linux); fails when unset.
 cfg() {
   if [[ $OS == Darwin ]]; then plutil -extract "$1" raw -o - hub.json
@@ -47,7 +68,7 @@ agent_body() { # $1 = label; the <dict> entries after Label
   case "$1" in
     com.life.hub) cat <<EOF
   <key>ProgramArguments</key>
-  <array><string>$ROOT/ops/bin/hub</string><string>-config</string><string>$ROOT/ops/hub.json</string></array>
+  <array>$(hub_args)</array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key><string>$BINDIR:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
@@ -100,26 +121,77 @@ EOF
     *) echo "hub.sh: no agent named $1" >&2; return 1 ;;
   esac
 }
-render() { # $1 = label
+# The hub's ProgramArguments. As a daemon, bash first reads the Claude token
+# (single-quoted: expanded when the daemon starts, never written here).
+hub_args() {
+  if [[ -n ${DAEMON:-} ]]; then
+    printf '<string>/bin/bash</string><string>-c</string><string>%s</string>' \
+      'export CLAUDE_CODE_OAUTH_TOKEN="$(cat "$HOME/.claude-token")"; exec "$0" "$@"'
+  fi
+  printf '<string>%s</string><string>-config</string><string>%s</string>' "$ROOT/ops/bin/hub" "$ROOT/ops/hub.json"
+}
+plist() { # $1 = label: the plist on stdout; DAEMON=1 prints the daemon's
   BINDIR=$(dirname "$(cfg claude_bin)")
   BINDIR=${BINDIR/#\~/$HOME}
-  mkdir -p "$AGENTS"
   {
     echo '<?xml version="1.0" encoding="UTF-8"?>'
     echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
     echo '<plist version="1.0">'
     echo '<dict>'
-    echo "  <key>Label</key><string>$1</string>"
+    if [[ -n ${DAEMON:-} ]]; then
+      echo "  <key>Label</key><string>$1.$ME</string>"
+      echo "  <key>UserName</key><string>$ME</string>"
+      echo "  <key>GroupName</key><string>$(id -gn)</string>"
+      [[ $1 == com.life.hub ]] || # the hub's body sets its own
+        echo "  <key>EnvironmentVariables</key><dict><key>HOME</key><string>$HOME</string><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>"
+    else
+      echo "  <key>Label</key><string>$1</string>"
+    fi
     agent_body "$1"
     echo '</dict>'
     echo '</plist>'
-  } > "$AGENTS/$1.plist"
-  plutil -lint -s "$AGENTS/$1.plist"
+  }
 }
+render() { plist "$1" > "$2"; plutil -lint -s "$2"; } # $1 = label, $2 = file
 load() { # $1 = label
-  render "$1"
+  mkdir -p "$AGENTS"
+  render "$1" "$AGENTS/$1.plist"
   launchctl bootout "gui/$UID_/$1" 2>/dev/null || true
   launchctl bootstrap "gui/$UID_" "$AGENTS/$1.plist"
+}
+# dload <label>: the same job as a daemon run as this user (sudo asks once).
+# The plist goes straight from here into root's file (never a file this user
+# could edit before root loads it), and the agent goes only once it is there.
+dload() {
+  local d
+  d=$(dpath "$1")
+  DAEMON=1 plist "$1" | sudo tee "$d.new" >/dev/null
+  sudo chown root:wheel "$d.new"; sudo chmod 0644 "$d.new"
+  sudo plutil -lint -s "$d.new"
+  sudo launchctl bootout "system/$1.$ME" 2>/dev/null || true
+  sudo mv -f "$d.new" "$d"
+  launchctl bootout "gui/$UID_/$1" 2>/dev/null || true
+  rm -f "$AGENTS/$1.plist"
+  sudo launchctl bootstrap system "$d"
+}
+# dunload <label>: the daemon goes; `hub.sh install` loads the agent again.
+dunload() {
+  sudo launchctl bootout "system/$1.$ME" 2>/dev/null || true
+  sudo rm -f "$(dpath "$1")"
+}
+DJOBS=(com.life.hub com.life.keepawake com.life.renewcert)
+# daemon_check: the token a daemon signs in with is there and works (one
+# Haiku turn, a fraction of a cent: a file that exists may be stale).
+daemon_check() {
+  [[ $OS == Darwin ]] || { echo "hub.sh daemon: Mac only; on Linux, sudo loginctl enable-linger $ME does this" >&2; exit 2; }
+  [[ -t 0 ]] || { echo "hub.sh $1: run it yourself in a Terminal (it asks for sudo)" >&2; exit 2; }
+  [[ -s ~/.claude-token ]] || { echo "hub.sh daemon: no ~/.claude-token. Run: $(cfg claude_bin) setup-token, then: umask 077; cat > ~/.claude-token (paste, Return, Ctrl-D)" >&2; exit 1; }
+  [[ $(stat -f %Lp ~/.claude-token) == 600 ]] || chmod 600 ~/.claude-token
+  local cb
+  cb=$(cfg claude_bin); cb=${cb/#\~/$HOME}
+  echo "▶ checking ~/.claude-token with one short Claude turn"
+  CLAUDE_CODE_OAUTH_TOKEN="$(cat ~/.claude-token)" "$cb" -p --model haiku --max-turns 1 'Reply OK and nothing else.' </dev/null | grep -q OK ||
+    { echo "hub.sh daemon: Claude refused ~/.claude-token; run setup-token again for a new one" >&2; exit 1; }
 }
 
 # Linux: the same jobs as systemd user units. life-hub.service is the hub
@@ -194,8 +266,28 @@ linger_note() {
     echo "note: run \`sudo loginctl enable-linger $(id -un)\` once, so the hub starts at boot and keeps running after you log out"
 }
 
+# restart_daemon: a daemon is the owner's own process, so a kill needs no
+# sudo; launchd (KeepAlive) starts the new binary within its 5 s throttle.
+restart_daemon() {
+  local old new
+  old=$(hub_pid)
+  if [[ -n $old ]]; then kill "$old" 2>/dev/null || true; fi
+  for _ in $(seq 1 30); do
+    new=$(hub_pid)
+    if [[ -n $new && $new != "$old" ]]; then return 0; fi
+    sleep 1
+  done
+  echo "✘ the hub daemon did not come back in 30 s (logs/hub.log; after hub.sh stop, in a Terminal: sudo launchctl bootstrap system $(dpath com.life.hub))" >&2; return 1
+}
+
 case "${1:-}" in
-  install) build; mkdir -p logs; rotate
+  # As a daemon, install rewrites the daemons (sudo), so only in a Terminal;
+  # a session's rebuild is `restart`.
+  install) if is_daemon; then
+             [[ -t 0 ]] || { echo "hub.sh install: the hub is a daemon, loaded with sudo: run it in a Terminal (hub.sh restart rebuilds from here)" >&2; exit 2; }
+             exec "$SELF" daemon
+           fi
+           build; mkdir -p logs; rotate
            if [[ $OS == Darwin ]]; then for a in com.life.hub com.life.keepawake com.life.renewcert; do load $a; done
                 [[ -x bin/ear ]] && load com.life.ear
            else for u in life-hub.service life-renewcert.service life-renewcert.timer; do unit $u; done
@@ -203,8 +295,30 @@ case "${1:-}" in
                 sd restart life-hub.service; sd start life-renewcert.timer; linger_note; fi
            sleep 1; "$SELF" status ;;
   install-backup) mkdir -p logs
-           if [[ $OS == Darwin ]]; then load com.life.backup
+           if is_daemon; then [[ -t 0 ]] || { echo "hub.sh install-backup: a daemon is loaded with sudo: run it in a Terminal" >&2; exit 2; }
+                dload com.life.backup
+           elif [[ $OS == Darwin ]]; then load com.life.backup
            else unit life-backup.service; unit life-backup.timer; sd daemon-reload; sd enable --now life-backup.timer; fi ;;
+  daemon)  daemon_check daemon
+           build; mkdir -p logs; rotate
+           echo "▶ moving the hub to a daemon run as $ME (sudo asks for your Mac password)"
+           sudo -v # once, before anything is unloaded
+           js=("${DJOBS[@]}")
+           if [[ -f $AGENTS/com.life.backup.plist || -f $(dpath com.life.backup) ]]; then js+=(com.life.backup); fi
+           for a in "${js[@]}"; do dload "$a"; done
+           echo "✔ the hub now starts at boot, with no one signed in. The mic and speech run only while you are signed in."
+           sleep 2; "$SELF" status ;;
+  agent)   is_daemon || { echo "hub.sh agent: the hub is not a daemon"; exit 0; }
+           [[ -t 0 ]] || { echo "hub.sh agent: run it yourself in a Terminal (it asks for sudo)" >&2; exit 2; }
+           build # a broken build leaves the daemon up, not nothing
+           sudo -v
+           backup=; if [[ -f $(dpath com.life.backup) ]]; then backup=1; fi
+           for a in "${DJOBS[@]}" com.life.backup; do dunload "$a"; done
+           # The sessions' tmux server, started under the daemon, still holds
+           # the token; launch-agent sessions sign in from the Keychain again.
+           tmux set-environment -gu CLAUDE_CODE_OAUTH_TOKEN 2>/dev/null || true
+           "$SELF" install
+           [[ -z $backup ]] || "$SELF" install-backup ;;
   # An approved action still running is stopped by the next hub (its group
   # outlives this one; closeOrphans kills it) and comes back "uncertain". Wait for those first, up to 31 min (the action timeout is
   # 30), never on the action this restart runs inside (LIFE_ACTION: a land's
@@ -227,12 +341,17 @@ case "${1:-}" in
                sleep 1
              done
            fi
-           if [[ $OS == Darwin ]]; then launchctl kickstart -k "gui/$UID_/com.life.hub"
+           if is_daemon; then restart_daemon
+           elif [[ $OS == Darwin ]]; then launchctl kickstart -k "gui/$UID_/com.life.hub"
            else sd restart life-hub.service; fi
            sleep 1; "$SELF" status ;;
-  stop)    if [[ $OS == Darwin ]]; then launchctl bootout "gui/$UID_/com.life.hub"
+  # A daemon is unloaded only by root: `hub.sh agent` brings back the agent.
+  stop)    if is_daemon; then sudo launchctl bootout "system/com.life.hub.$ME"
+           elif [[ $OS == Darwin ]]; then launchctl bootout "gui/$UID_/com.life.hub"
            else sd stop life-hub.service; fi ;;
-  status)  if [[ $OS == Darwin ]]; then launchctl print "gui/$UID_/com.life.hub" | grep -E "state|pid" | head -3
+  status)  if is_daemon; then echo "runs as: a daemon (starts at boot, no sign-in needed)"
+                p=$(hub_pid); if [[ -n $p ]]; then echo "state = running"; echo "pid = $p"; else echo "state = not running"; fi
+           elif [[ $OS == Darwin ]]; then launchctl print "gui/$UID_/com.life.hub" | grep -E "state|pid" | head -3
            else echo "state = $(sd show -p SubState --value life-hub.service)"
                 echo "pid = $(sd show -p MainPID --value life-hub.service)"; fi
            su_=$(cfg session_user 2>/dev/null || true)
@@ -259,5 +378,5 @@ case "${1:-}" in
   # to a person at a Terminal, as url: never into a session's transcript.
   token)   [[ -t 0 && -t 1 ]] || { echo "hub.sh token: printed only in a Terminal window" >&2; exit 2; }
            cat secrets/hub.token; echo ;;
-  *) sed -n '2,13p' "$0"; exit 1 ;;
+  *) sed -n '2,15p' "$0"; exit 1 ;;
 esac

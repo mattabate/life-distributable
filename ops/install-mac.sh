@@ -103,6 +103,8 @@ osascript -e "tell application id \"$MAC_ID\" to quit" >/dev/null 2>&1 || true
 mkdir -p "$(dirname "$MAC_APP")"
 rm -rf "$MAC_APP"
 ditto "$APP" "$MAC_APP"
-# -n: this bundle, not whichever same-id copy (a screenshot run) is up.
-[ "${1:-}" = "--no-open" ] || open -n "$MAC_APP"
+# -n: this bundle, not whichever same-id copy (a screenshot run) is up. A
+# hub run as a daemon (hub.sh daemon) has no login session to open it in: the
+# owner opens it at their next sign-in.
+if [ "${1:-}" != "--no-open" ] && [ "$(launchctl managername 2>/dev/null)" = Aqua ]; then open -n "$MAC_APP"; fi
 echo "✔ installed build $N $(date +%F)"

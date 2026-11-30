@@ -102,13 +102,27 @@ func (m *Manager) sessionClaudeBin() string {
 // grant names lifectl bare (#263).
 func (m *Manager) sessionUserEnv() string {
 	if m.RunAs.User == "" {
+		env := ownerTokenEnv()
 		if b := m.feedBin(); filepath.IsAbs(b) {
-			return ` PATH=` + shellQuote(filepath.Dir(b)) + `:"$PATH"`
+			return env + ` PATH=` + shellQuote(filepath.Dir(b)) + `:"$PATH"`
 		}
-		return ""
+		return env
 	}
 	return ` CLAUDE_CODE_OAUTH_TOKEN="$(cat "$HOME/.claude-token")" LANG=en_US.UTF-8 PATH=` +
 		shellQuote(filepath.Join(m.RunAs.Repo, "ops", "bin")) + `:/opt/homebrew/bin:"$HOME/.local/bin":"$PATH"`
+}
+
+// ownerTokenEnv: a hub run as a daemon (ops/hub.sh daemon) has no login
+// Keychain, so it starts with Claude's token from ~/.claude-token in its
+// environment. The sessions' tmux server outlives a hub restart and keeps the
+// environment it began with, so a session's own shell reads the file again at
+// each start: a renewed token reaches it, and the value is never on the tmux
+// command line. A hub launched any other way adds nothing.
+func ownerTokenEnv() string {
+	if os.Getenv("CLAUDE_CODE_OAUTH_TOKEN") == "" || !fileExists(filepath.Join(os.Getenv("HOME"), ".claude-token")) {
+		return ""
+	}
+	return ` CLAUDE_CODE_OAUTH_TOKEN="$(cat "$HOME/.claude-token")"`
 }
 
 // cloneLinks: git-ignored paths a clone reaches in the main checkout. data/
