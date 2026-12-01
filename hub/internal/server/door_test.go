@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -192,6 +193,26 @@ func TestLink(t *testing.T) {
 	}
 	if w := s.do(t, "POST", "/api/v1/links/planner/say", map[string]string{"text": " what time? "}); w.Code != 202 || gotPath != "/api/v1/guest/say" || gotBody != `{"text":"what time?"}` {
 		t.Fatal("say:", w.Code, gotPath, gotBody)
+	}
+	// Pictures: a JPEG alone goes through as sent; HEIC, a fifth picture, a
+	// picture over 3.75 MB or no words and no picture stop here.
+	jpg := base64.StdEncoding.EncodeToString(append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 60)...))
+	if w := s.do(t, "POST", "/api/v1/links/planner/say", map[string]any{"text": "", "pictures": []string{jpg}}); w.Code != 202 || gotBody != `{"pictures":["`+jpg+`"],"text":""}` {
+		t.Fatal("say a picture:", w.Code, gotBody)
+	}
+	heic := base64.StdEncoding.EncodeToString([]byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"))
+	big := base64.StdEncoding.EncodeToString(append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, linkPicMax)...))
+	for _, bad := range []map[string]any{
+		{"text": "look", "pictures": []string{heic}},
+		{"text": "look", "pictures": []string{jpg, jpg, jpg, jpg, jpg}},
+		{"text": "look", "pictures": []string{big}},
+		{"text": "look", "pictures": []string{"not base64!"}},
+		{"text": " ", "pictures": []string{}},
+	} {
+		gotPath = ""
+		if w := s.do(t, "POST", "/api/v1/links/planner/say", bad); w.Code != 400 || gotPath != "" {
+			t.Fatal("say refused here first:", len(bad["pictures"].([]string)), w.Code, gotPath)
+		}
 	}
 	// Close: the handle and the card's own verb go through; 204 and 409 pass back.
 	if w := s.do(t, "POST", "/api/v1/links/planner/cards/close", map[string]string{"key": "k1", "verb": "done"}); w.Code != 204 || gotPath != "/api/v1/guest/cards/close" || gotBody != `{"key":"k1","verb":"done"}` {

@@ -173,6 +173,7 @@
         { id: 1, ts: iso(180), from: 'them', text: 'The call is at 2.' },
         { id: 2, ts: iso(170), from: 'you', text: 'Works for me. Can we look at venues after?' },
         { id: 3, ts: iso(30), from: 'them', text: 'Yes. Two are free that weekend:\n- the garden\n- the <b>old mill</b>' },
+        { id: 4, ts: iso(20), from: 'you', text: 'The garden, from the gate:' },
       ] },
     '/recs': { recs: [
       { id: 'rec-11aa22bb', status: 'proposed', open: true, title: 'Book before the spring rate ends on Friday', thread_id: TRIP, message_id: 2,
@@ -309,6 +310,16 @@
 <div id="toast"></div>
 <!-- Same files, same order as hub/internal/server/web/index.html. -->
 <script>
+  // His picture on the link's message 4, as the browser keeps it once sent
+  // (views/links.js): a drawn stand-in, no photo.
+  (() => {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = 360; c.height = 270;
+    g.fillStyle = '#7fb8c4'; g.fillRect(0, 0, 360, 270);
+    g.fillStyle = '#f2c94c'; g.beginPath(); g.arc(270, 70, 40, 0, 7); g.fill();
+    g.fillStyle = '#6fa86f'; g.fillRect(0, 190, 360, 80);
+    try { localStorage.setItem('link-pics:planner', JSON.stringify({ sent: [], by: { 4: [c.toDataURL('image/jpeg', 0.7)] } })); } catch { /* no storage: it says Picture */ }
+  })();
   // Drifting from index.html is this page's own failure mode: a script
   // missing here reads "Couldn't load sessions" for every chat.
   for (const f of ['ui.js', 'tip.js', 'windows.js', 'places.js', 'composer.js', 'mic.js', 'views/asks.js', 'views/threads.js',

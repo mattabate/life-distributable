@@ -758,9 +758,15 @@ answers anything but JSON (a redirect is never followed: it would carry the
 key elsewhere).
 
 ### POST /api/v1/links/{name}/say
-`{text}` (1-4000 characters) → the other hub's `POST /api/v1/guest/say` with
-the same text and the link's key, its answer passed through (202 `{ok}`, or
-its 429/503). Owner-only: these are the owner's words, so no session
+`{text, pictures?}` → the other hub's `POST /api/v1/guest/say` with the same
+text and pictures and the link's key, its answer passed through (202 `{ok}`,
+or its 400/429/503). `text` is up to 4000 characters and may be empty when a
+picture goes. `pictures` is at most 4 base64 strings, each a JPEG, PNG, GIF or
+WebP by its own bytes and at most 3.75 MB decoded; anything else is a 400 here
+and is never sent (HEIC included: the console and the phone send a JPEG). A
+door's chat never brings pictures back, so the console and the phone show the
+owner's from their own copy; a door that takes no pictures drops them and
+answers as it does, and this side cannot tell. Owner-only: these are the owner's words, so no session
 sends them. The same 404/503/502 as the chat; the other hub's 401 or 403 (it
 refused the link's key) is a 502 here, so the console never reads it as its
 own token refused.

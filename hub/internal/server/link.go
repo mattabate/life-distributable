@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log"
@@ -31,8 +33,10 @@ const (
 	linkBodyMax = 1 << 20
 )
 
+// Each call's deadline is linkCall's: 15 s, or 90 s for one carrying
+// pictures (up to 20 MB over a relayed tailnet), inside the phone's own 120 s
+// so the owner hears this hub's answer, not a timeout, and does not resend.
 var linkClient = &http.Client{
-	Timeout: 15 * time.Second,
 	// A door answers where it is asked; a redirect would carry the key elsewhere.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
@@ -76,27 +80,53 @@ func (s *Server) getLinkChat(w http.ResponseWriter, r *http.Request) {
 	s.linkCall(w, r.PathValue("name"), l, "GET", path, nil)
 }
 
-// postLinkSay: POST /api/v1/links/{name}/say {text} — the owner's words, to
-// the other hub's POST /api/v1/guest/say.
+// postLinkSay: POST /api/v1/links/{name}/say {text, pictures?} — the owner's
+// words and pictures, to the other hub's POST /api/v1/guest/say. A picture is
+// base64, at most linkPicMax bytes once decoded and a JPEG, PNG, GIF or WebP
+// by its own bytes (the door refuses the rest, HEIC included, so the owner's
+// surfaces convert first); the other hub keeps its own day's count.
 func (s *Server) postLinkSay(w http.ResponseWriter, r *http.Request) {
 	l, ok := s.link(w, r)
 	if !ok {
 		return
 	}
 	var in struct {
-		Text string `json:"text"`
+		Text     string   `json:"text"`
+		Pictures []string `json:"pictures"`
 	}
-	if !decode(w, r, &in, 64<<10) {
+	if !decode(w, r, &in, 64<<10+linkPicsMax*(linkPicMax/3*4+8)) {
 		return
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if in.Text == "" || utf8.RuneCountInString(in.Text) > linkSayMax {
-		jsonErr(w, 400, "text: 1 to "+strconv.Itoa(linkSayMax)+" characters")
+	if n := utf8.RuneCountInString(in.Text); n > linkSayMax || n == 0 && len(in.Pictures) == 0 {
+		jsonErr(w, 400, "text: 1 to "+strconv.Itoa(linkSayMax)+" characters, or a picture")
 		return
 	}
-	body, _ := json.Marshal(map[string]string{"text": in.Text})
+	if len(in.Pictures) > linkPicsMax {
+		jsonErr(w, 400, "pictures: at most "+strconv.Itoa(linkPicsMax)+" a message")
+		return
+	}
+	for i, p := range in.Pictures {
+		b, err := base64.StdEncoding.DecodeString(p)
+		if err != nil || len(b) == 0 || len(b) > linkPicMax || !linkPicKinds[http.DetectContentType(b)] {
+			jsonErr(w, 400, "pictures["+strconv.Itoa(i)+"]: a base64 JPEG, PNG, GIF or WebP of at most 3.75 MB")
+			return
+		}
+	}
+	out := map[string]any{"text": in.Text}
+	if len(in.Pictures) > 0 {
+		out["pictures"] = in.Pictures
+	}
+	body, _ := json.Marshal(out)
 	s.linkCall(w, r.PathValue("name"), l, "POST", "/api/v1/guest/say", body)
 }
+
+const (
+	linkPicsMax = 4
+	linkPicMax  = 3840 << 10 // 3.75 MB, the door's own cap per picture
+)
+
+var linkPicKinds = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
 
 // postLinkClose: POST /api/v1/links/{name}/cards/close {key, verb} — the owner
 // closing one card the other hub shows them, by that hub's handle, with the
@@ -142,7 +172,13 @@ func (s *Server) linkCall(w http.ResponseWriter, name string, l config.Link, met
 		jsonErr(w, 503, "this link has no key yet ("+l.KeyFile+")")
 		return
 	}
-	req, err := http.NewRequest(method, strings.TrimRight(l.URL, "/")+path, bytes.NewReader(body))
+	wait := 15 * time.Second
+	if len(body) > 64<<10 {
+		wait = 90 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(l.URL, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		jsonErr(w, 500, "the link's url is not usable")
 		return

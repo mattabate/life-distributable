@@ -418,6 +418,15 @@ textarea { resize: vertical; }
 .link-msg .link-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .link-msg .when { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
 .link-msg.me .when { text-align: right; }
+/* His pictures: in his bubble above his words, and the picked ones in a
+   strip above the box, each with its ×. */
+.link-pics { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; justify-content: flex-end; }
+.link-pics img { display: block; max-width: 160px; max-height: 160px; border-radius: 8px; object-fit: cover; }
+.link-pics.picks { justify-content: flex-start; padding: 6px 0; }
+.link-pics.picks[hidden] { display: none; }
+.link-pics .pick { position: relative; }
+.link-pics .pick img { width: 64px; height: 64px; }
+.link-pics .pick button { position: absolute; top: 2px; right: 2px; padding: 0 5px; line-height: 1.3; }
 /* The session's name is the switch; open, Chat and Coming up follow it,
    smaller and grey. */
 .chat-name { all: unset; cursor: pointer; }

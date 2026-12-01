@@ -1,9 +1,11 @@
+import PhotosUI
 import SwiftUI
 
 /// One link's pane (shared/api.md "Doors and links"): the owner is a guest in
 /// another hub's chat. That hub's open cards first (a close button only where
 /// the card carries one), then the chat
-/// as bubbles (his own words on his side), then the box. Everything comes
+/// as bubbles (his own words on his side, his pictures above them from this
+/// device's copy), then the box with its picture button. Everything comes
 /// through this hub's `/links/{name}` routes; the other hub decides what its
 /// door shows, so nothing here is derived.
 struct LinkView: View {
@@ -21,6 +23,13 @@ struct LinkView: View {
     /// dropped, so a slow poll cannot bring a closed card back.
     @State private var reads = 0
     @State private var fresh = 0
+    /// Pictures picked for the next message, made ready to send; `preparing`
+    /// counts those still being read out of Photos and redrawn.
+    @State private var picks: [LinkPictures.Pick] = []
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var preparing = 0
+    /// His sent pictures kept on this device, by message.
+    @State private var kept = LinkShot.posed ? LinkShot.kept : LinkPictures.Store()
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -52,6 +61,7 @@ struct LinkView: View {
         // Every 10 s while the pane is up; leaving it cancels the loop.
         .task(id: link.name) {
             guard !LinkShot.posed else { return }
+            kept = LinkPictures.load(link.name)
             while !Task.isCancelled {
                 await load()
                 try? await Task.sleep(for: .seconds(10))
@@ -99,15 +109,31 @@ struct LinkView: View {
         }
     }
 
+    /// A message: his pictures (this device's copy) above his words. His
+    /// picture with no words and no copy here (sent from elsewhere) says
+    /// "Picture".
     private func bubble(_ m: LinkMessage) -> some View {
-        HStack {
+        let pics = m.mine ? kept.pictures(m.id).compactMap { UIImage(data: $0) } : []
+        return HStack {
             if m.mine { Spacer(minLength: 48) }
             VStack(alignment: m.mine ? .trailing : .leading, spacing: 2) {
-                Text(m.text).font(.body).textSelection(.enabled)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .foregroundStyle(m.mine ? Color.white : Color.primary)
-                    .background(m.mine ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 16))
+                if !pics.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(Array(pics.enumerated()), id: \.offset) { _, img in
+                            Image(uiImage: img).resizable().scaledToFill()
+                                .frame(width: 112, height: 112)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                }
+                if !m.text.isEmpty || pics.isEmpty {
+                    Text(m.text.isEmpty && m.mine ? "Picture" : m.text).font(.body).textSelection(.enabled)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .foregroundStyle(m.mine ? Color.white : Color.primary)
+                        .opacity(m.text.isEmpty ? 0.7 : 1)
+                        .background(m.mine ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 16))
+                }
                 Text(dayClock(m.ts)).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
             }
             if !m.mine { Spacer(minLength: 48) }
@@ -116,10 +142,71 @@ struct LinkView: View {
 
     private var canSend: Bool {
         let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !sending && !t.isEmpty && t.count <= 4000
+        return !sending && preparing == 0 && (!t.isEmpty || !picks.isEmpty) && t.count <= 4000
     }
 
     private var composer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !picks.isEmpty || preparing > 0 { pickStrip }
+            HStack(alignment: .bottom, spacing: 8) {
+                PhotosPicker(selection: $pickerItems, maxSelectionCount: max(1, LinkPictures.most - picks.count),
+                             matching: .images, photoLibrary: .shared()) {
+                    Image(systemName: "photo").font(.system(size: 22)).frame(width: 30, height: 36)
+                }
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                .disabled(sending || picks.count + preparing >= LinkPictures.most)
+                .accessibilityLabel("Picture")
+                field
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(.bar)
+        .onChange(of: pickerItems) { _, items in
+            guard !items.isEmpty else { return }
+            pickerItems = []
+            pick(Array(items.prefix(max(0, LinkPictures.most - picks.count - preparing))))
+        }
+    }
+
+    /// The picked pictures over the box, each with its ×.
+    private var pickStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(picks) { p in
+                    ZStack(alignment: .topTrailing) {
+                        if let img = UIImage(data: p.thumb) {
+                            Image(uiImage: img).resizable().scaledToFill()
+                                .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        Button { picks.removeAll { $0.id == p.id } } label: {
+                            Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .black.opacity(0.6))
+                        }
+                        .buttonStyle(.plain).padding(2)
+                        .accessibilityLabel("Remove")
+                    }
+                }
+                if preparing > 0 { ProgressView().frame(width: 56, height: 56) }
+            }
+        }
+    }
+
+    /// Each picked photo out of Photos (an iPhone's HEIC included) and
+    /// redrawn as a JPEG off the main actor, in the order picked.
+    private func pick(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        preparing += items.count
+        Task {
+            for item in items {
+                let data = try? await item.loadTransferable(type: Data.self)
+                let p = await Task.detached { data.flatMap(LinkPictures.prepare) }.value
+                preparing -= 1
+                if let p { picks.append(p) } else { error = "That picture could not be made ready to send." }
+            }
+        }
+    }
+
+    private var field: some View {
         HStack(alignment: .bottom, spacing: 8) {
             ComposerField(text: $draft, placeholder: link.title, focused: $focused,
                           onReturn: Device.isMac ? { if canSend { send() } } : nil)
@@ -133,8 +220,6 @@ struct LinkView: View {
             .buttonStyle(.plain).foregroundStyle(canSend ? Color.accentColor : Color.secondary)
             .disabled(!canSend)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.bar)
     }
 
     /// The new messages after the last one held, and the cards whole.
@@ -146,6 +231,7 @@ struct LinkView: View {
             guard n >= fresh else { return }
             let held = Set(messages.map(\.id))
             messages += c.messages.filter { !held.contains($0.id) }
+            if kept.claim(messages) { LinkPictures.save(kept, link.name) }
             cards = c.cards ?? []
             error = nil
         } catch {
@@ -157,9 +243,15 @@ struct LinkView: View {
         let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
         sending = true
+        let sent = picks, last = messages.last?.id ?? 0
         Task {
             do {
-                try await hub.linkSay(link.name, text: t)
+                try await hub.linkSay(link.name, text: t, pictures: sent.map(\.jpeg))
+                if !sent.isEmpty {
+                    kept.sent(after: last, text: t, thumbs: sent.map(\.thumb))
+                    LinkPictures.save(kept, link.name)
+                    picks.removeAll { p in sent.contains { $0.id == p.id } }
+                }
                 draft = ""
                 error = nil
                 await load()
@@ -168,6 +260,102 @@ struct LinkView: View {
             }
             sending = false
         }
+    }
+}
+
+/// The owner's pictures through a link (shared/api.md, POST /links/{name}/say).
+/// The door takes a JPEG, PNG, GIF or WebP of at most 3.75 MB, four a message,
+/// and refuses an iPhone's HEIC, so each picked photo is redrawn as a JPEG
+/// (AttachmentDraft.jpeg: 1600 px, about half a MB). The other hub's chat
+/// brings his words back but never his pictures, so a small copy of each
+/// sent one is kept on this device and filed under its message once the chat
+/// has it: the first of his after the send with the same words.
+enum LinkPictures {
+    static let most = 4
+    static let bytes = 15 << 18
+    /// The messages whose copies are kept, newest first.
+    static let keep = 40
+
+    struct Pick: Identifiable, Sendable {
+        let id = UUID()
+        let jpeg: Data
+        let thumb: Data
+    }
+
+    /// A photo's bytes, any kind UIImage reads, as a JPEG to send and a
+    /// thumbnail; nil when it cannot be read or will not fit.
+    static func prepare(_ data: Data) -> Pick? {
+        guard let img = UIImage(data: data), let out = AttachmentDraft.jpeg(img), out.0.count <= bytes,
+              let thumb = thumbnail(img) else { return nil }
+        return Pick(jpeg: out.0, thumb: thumb)
+    }
+
+    /// 360 px on the long side, enough for a bubble's 112 pt at 3x.
+    static func thumbnail(_ image: UIImage) -> Data? {
+        let px = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        guard px.width > 0, px.height > 0 else { return nil }
+        let k = min(1, 360 / max(px.width, px.height))
+        let size = CGSize(width: (px.width * k).rounded(), height: (px.height * k).rounded())
+        let fmt = UIGraphicsImageRendererFormat.preferred()
+        fmt.scale = 1
+        fmt.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+            .jpegData(compressionQuality: 0.7)
+    }
+
+    struct Sent: Codable {
+        var after: Int
+        var text: String
+        var thumbs: [Data]
+    }
+
+    struct Store: Codable {
+        /// Sent, waiting for its message to come back in the chat.
+        var waiting: [Sent] = []
+        /// Thumbnails by message id.
+        var by: [Int: [Data]] = [:]
+
+        func pictures(_ id: Int) -> [Data] { by[id] ?? [] }
+
+        mutating func sent(after: Int, text: String, thumbs: [Data]) {
+            waiting = Array((waiting + [Sent(after: after, text: text, thumbs: thumbs)]).suffix(8))
+        }
+
+        /// Files each waiting send under its message; true when one moved.
+        mutating func claim(_ messages: [LinkMessage]) -> Bool {
+            var left: [Sent] = []
+            for s in waiting {
+                if let m = messages.first(where: { $0.mine && $0.id > s.after && by[$0.id] == nil
+                    && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == s.text }) {
+                    by[m.id] = s.thumbs
+                } else {
+                    left.append(s)
+                }
+            }
+            guard left.count != waiting.count else { return false }
+            waiting = left
+            for id in by.keys.sorted(by: >).dropFirst(LinkPictures.keep) { by[id] = nil }
+            return true
+        }
+    }
+
+    private static func file(_ name: String) -> URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("link-pictures", isDirectory: true) else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let safe = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "link"
+        return dir.appendingPathComponent(safe + ".json")
+    }
+
+    static func load(_ name: String) -> Store {
+        guard let url = file(name), let d = try? Data(contentsOf: url),
+              let s = try? JSONDecoder().decode(Store.self, from: d) else { return Store() }
+        return s
+    }
+
+    static func save(_ s: Store, _ name: String) {
+        guard let url = file(name), let d = try? JSONEncoder().encode(s) else { return }
+        try? d.write(to: url, options: [.atomic, .completeFileProtection])
     }
 }
 
@@ -183,10 +371,24 @@ enum LinkShot {
             LinkMessage(id: 1, ts: Date(timeIntervalSince1970: 1_795_000_000), from: "them", text: "Two places can do the 14th. Want the list?"),
             LinkMessage(id: 2, ts: Date(timeIntervalSince1970: 1_795_000_300), from: "you", text: "Yes please, and which one is closer."),
             LinkMessage(id: 3, ts: Date(timeIntervalSince1970: 1_795_000_600), from: "them", text: "The call is at 2."),
+            LinkMessage(id: 4, ts: Date(timeIntervalSince1970: 1_795_000_900), from: "you", text: "This one?"),
         ],
         cards: [
             LinkCard(key: "k1", title: "Pick a venue", say: "Two are open on the 14th.", day: "2026-12-14"),
             LinkCard(key: "k2", title: "Send the guest count", close: "done"),
             LinkCard(key: "k3", title: "The menu is set", close: "read"),
         ])
+    /// His picture on message 4: a drawn stand-in, no photo.
+    static var kept: LinkPictures.Store {
+        let fmt = UIGraphicsImageRendererFormat.preferred()
+        fmt.scale = 1
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 360, height: 270), format: fmt).image { c in
+            UIColor.systemTeal.setFill(); c.fill(CGRect(x: 0, y: 0, width: 360, height: 270))
+            UIColor.systemYellow.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 230, y: 30, width: 80, height: 80))
+            UIColor.systemGreen.setFill(); c.fill(CGRect(x: 0, y: 190, width: 360, height: 80))
+        }
+        var s = LinkPictures.Store()
+        if let d = img.jpegData(compressionQuality: 0.7) { s.by[4] = [d] }
+        return s
+    }
 }

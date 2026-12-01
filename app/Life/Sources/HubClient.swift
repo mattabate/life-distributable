@@ -460,10 +460,14 @@ final class HubClient {
         return try await request("GET", "/api/v1/links/\(n)/chat" + (after > 0 ? "?after=\(after)" : ""), cache: false)
     }
     /// The owner's words into that chat (1-4000 characters); 202 `{ok}`.
-    func linkSay(_ name: String, text: String) async throws {
+    /// `pictures`: JPEGs already under 3.75 MB (LinkPictures.jpeg), sent as
+    /// base64; none = the words alone, as before.
+    func linkSay(_ name: String, text: String, pictures: [Data] = []) async throws {
         struct R: Decodable, Sendable { let ok: Bool? }
+        struct Body: Encodable { let text: String; let pictures: [String]? }
         let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
-        let _: R = try await request("POST", "/api/v1/links/\(n)/say", body: ["text": text])
+        let body = Body(text: text, pictures: pictures.isEmpty ? nil : pictures.map { $0.base64EncodedString() })
+        let _: R = try await request("POST", "/api/v1/links/\(n)/say", body: body, timeout: pictures.isEmpty ? 30 : 120)
     }
     /// Close one card that hub shows, by its handle and its own `close` verb.
     /// 204 closed (again: 204); a 409 (the card changed or went) throws with
