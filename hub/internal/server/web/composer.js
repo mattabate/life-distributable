@@ -121,6 +121,9 @@ const COMPOSER_WHEN = [['now', 'Now'], ['1h', 'In an hour'], ['tomorrow', 'Tomor
 //                 sends with that outcome; there is no lit chip to read, so a
 //                 box with actions draws no chip strip.
 //   requireWords  true = Send needs words even with an outcome lit
+//   barHTML(key)  more buttons for the footer band, after Attach
+//   extra()       how many things the page holds for this message besides the
+//                 words and refs (a link's pictures): more than 0 = not empty
 //   send(payload) posts it. payload = {key, text, refs, outcome, target, when, at,
 //                 re, also} — `also` the other armed cards (composerArm), each
 //                 with its own `outcome`, for a spec that can answer several
@@ -175,6 +178,7 @@ function composerHTML(key, spec) {
     <div class="bar">
       ${spec.attach === false ? '' : `<button class="sm" onclick="document.getElementById('${d}-file').click()">Attach</button>
       <input type="file" id="${d}-file" multiple hidden>`}
+      ${spec.barHTML ? spec.barHTML(key) : ''}
       ${spec.mic === false || typeof micButtonHTML !== 'function' ? '' : micButtonHTML(key)}
       ${spec.mic === false || typeof carButtonHTML !== 'function' ? '' : carButtonHTML()}
       ${route}
@@ -491,7 +495,7 @@ async function composerSend(key, action) {
   // spec says the words are the point, which is what one of the owner's own
   // calendar steps and a rec's bare reply both say.
   const needsWords = act ? !!act.needsWords : (spec.requireWords || !(outcome || st.also.some(r => r.outcome)));
-  if (!text && !refs.length && needsWords) {
+  if (!text && !refs.length && !(spec.extra && spec.extra()) && needsWords) {
     composerShowErr(key, (act && act.emptyMsg) || spec.emptyMsg || (outcome ? 'Say what happened — this one closes with words.'
       : 'Type something first — a reply with nothing in it goes nowhere.'));
     box && box.focus();

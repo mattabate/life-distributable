@@ -106,6 +106,83 @@ test('Send posts {text} to the link\'s /say and reads the chat again', async () 
   assert.ok(reads.slice(n).some(u => u.startsWith('/links/planner/chat')));
 });
 
+test('a picture goes as base64 with or without words, and his own comes back in his bubble from this browser\'s copy', async () => {
+  const store = {};
+  globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+  Object.assign(linkPicCache, { name: null, s: null });
+  Object.assign(linkState, { name: 'planner', msgs: [], cards: [], err: '', picks: [] });
+  chat.cards = [];
+  chat.messages = [{ id: 1, ts: new Date().toISOString(), from: 'them', text: 'Send me the room.' }];
+  await refreshLink('planner');
+  const spec = linkComposerSpec('planner');
+  assert.equal(spec.extra(), 0, 'nothing picked: an empty box stays empty');
+  linkState.picks = [{ b64: 'AAAA', thumb: 'data:image/jpeg;base64,TTTT' }];
+  assert.equal(spec.extra(), 1, 'a picked picture is a message');
+  linkState.picking = 1;
+  assert.equal(spec.check({ refs: [], text: '' }), 'Still making the pictures ready, a moment.', 'a box still loading says so');
+  linkState.picking = 0;
+  assert.match(spec.barHTML('link'), />Picture<\/button>[^]*accept="image\/\*"/);
+  assert.notEqual(spec.check({ text: '', refs: ['sha256/x.png'] }), '', 'Attach\'s refs never go through a link');
+  await spec.send({ text: '', refs: [] });
+  assert.deepEqual(posts.pop(), ['/links/planner/say', { text: '', pictures: ['AAAA'] }]);
+  assert.equal(linkState.picks.length, 0, 'the box is empty again');
+  // The chat brings his message back with no picture: the copy fills it in.
+  chat.messages = [{ id: 4, ts: new Date().toISOString(), from: 'you', text: '' }, { id: 5, ts: new Date().toISOString(), from: 'you', text: '' }];
+  await refreshLink('planner');
+  const html = el('link-body').innerHTML;
+  assert.match(html, /<div class="link-msg me"><div class="link-pics"><img src="data:image\/jpeg;base64,TTTT" alt=""><\/div><span class="when">/);
+  // One sent from elsewhere, with no copy here, says so.
+  assert.match(html, /<div class="link-msg me"><div class="link-text muted">Picture<\/div>/);
+  // Words only: no pictures key.
+  await spec.send({ text: 'Thanks', refs: [] });
+  assert.deepEqual(posts.pop(), ['/links/planner/say', { text: 'Thanks' }]);
+  // Only a JPEG data URL from the store is drawn.
+  linkPicCache.s.by[5] = ['javascript:alert(1)'];
+  assert.doesNotMatch(linkBodyHTML(linkState), /javascript:/);
+});
+
+test('a picture shrinks until it is under 3.75 MB, or says it cannot', async () => {
+  const saved = { linkDecode, linkJPEG, linkDataURL };
+  const sides = [];
+  globalThis.linkDecode = async () => ({ width: 4032, height: 3024 });
+  globalThis.linkJPEG = async (img, side) => { sides.push(side); return { size: side > 1200 ? 5 << 20 : 1 << 20 }; };
+  globalThis.linkDataURL = async () => 'data:image/jpeg;base64,QUJD';
+  const p = await linkPicture({ name: 'IMG_1.HEIC' });
+  assert.equal(p.b64, 'QUJD');
+  assert.deepEqual(sides, [2048, 1536, 1152, 360], 'smaller until it fits, then the thumbnail');
+  globalThis.linkJPEG = async () => ({ size: 5 << 20 });
+  await assert.rejects(linkPicture({ name: 'x' }), /3.75 MB/);
+  Object.assign(globalThis, saved);
+});
+
+test('a picture picked during a send stays in the box, and one still loading never lands in another link', async () => {
+  const saved = { linkPicture, post };
+  Object.assign(linkState, { name: 'planner', msgs: [], cards: [], err: '', picks: [{ b64: 'AAAA', thumb: 't1' }], picking: 0 });
+  let answer;
+  globalThis.post = (u, b) => { posts.push([u, b]); return new Promise(r => { answer = r; }); };
+  const sending = linkComposerSpec('planner').send({ text: '', refs: [] });
+  globalThis.linkPicture = async () => ({ b64: 'BBBB', thumb: 't2' });
+  await linkPick({ files: [{ name: 'b.jpg' }], value: '' });
+  answer({ ok: true });
+  await sending;
+  posts.pop();
+  assert.deepEqual(linkState.picks.map(p => p.b64), ['BBBB'], 'only the sent one left the box');
+  // Picked here, then he opens another link before it is ready.
+  let ready;
+  globalThis.linkPicture = () => new Promise(r => { ready = r; });
+  linkState.picks = [];
+  const picking = linkPick({ files: [{ name: 'c.jpg' }], value: '' });
+  Object.assign(linkState, { name: 'other', picks: [], picking: 0 });
+  globalThis.linkPicture = () => new Promise(() => {});
+  linkPick({ files: [{ name: 'd.jpg' }], value: '' });
+  ready({ b64: 'CCCC', thumb: 't3' });
+  await picking;
+  assert.equal(linkState.picks.length, 0, 'the other link\'s box stays empty');
+  assert.equal(linkState.picking, 1, 'the first link\'s pick does not count down this link\'s own');
+  Object.assign(globalThis, saved);
+  Object.assign(linkState, { name: 'planner', picks: [], picking: 0 });
+});
+
 test('a card that carries close gets one button; it closes by key, a 409 just reads again', async () => {
   Object.assign(linkState, { name: 'planner', msgs: [], cards: [], err: '' });
   chat.cards = [

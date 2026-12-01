@@ -112,6 +112,26 @@ final class DecodeTests: XCTestCase {
         XCTAssertEqual(c.messages.count, 1)
     }
 
+    /// His sent pictures are filed under the first of his messages after the
+    /// send with the same words, never under theirs or an older one of his,
+    /// and survive a save and load.
+    func testLinkPicturesClaim() throws {
+        let t = Date()
+        var s = LinkPictures.Store()
+        s.sent(after: 2, text: "", thumbs: [Data([1])])
+        s.sent(after: 2, text: "The room", thumbs: [Data([2]), Data([3])])
+        XCTAssertFalse(s.claim([LinkMessage(id: 1, ts: t, from: "you", text: "")]))
+        let msgs = [LinkMessage(id: 1, ts: t, from: "you", text: ""), LinkMessage(id: 3, ts: t, from: "them", text: ""),
+                    LinkMessage(id: 4, ts: t, from: "you", text: "The room "), LinkMessage(id: 5, ts: t, from: "you", text: "")]
+        XCTAssertTrue(s.claim(msgs))
+        XCTAssertEqual(s.pictures(5), [Data([1])])
+        XCTAssertEqual(s.pictures(4), [Data([2]), Data([3])])
+        XCTAssertEqual(s.pictures(1), [])
+        XCTAssertTrue(s.waiting.isEmpty)
+        let back = try JSONDecoder().decode(LinkPictures.Store.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back.pictures(4).count, 2)
+    }
+
     func testAsk() throws {
         let a = try decode(Ask.self, """
         {"id":"ask-1a2b3c4d","created_at":"2026-08-26T09:00:00.123456Z","updated_at":"2026-08-26T09:05:00Z",
