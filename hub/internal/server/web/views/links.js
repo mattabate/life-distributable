@@ -128,13 +128,16 @@ function linkBodyHTML(s) {
 }
 
 // A card the other hub shows its guest: its title, the line it says under
-// it, its day. One button only when the card carries `close` (done on a thing
-// to do, read on a read card) and its `key`; a decision has neither and stays
-// that hub's owner's.
+// it, its day. Its close button only when the card carries `close` (done on a
+// thing to do, read on a read card); a decision has none and is answered in
+// words. Any card with a `key` can be hidden: it leaves this view and stays
+// open for that hub's owner.
 const LINK_CLOSE = { done: 'Done', read: 'Read it' };
 function linkCardHTML(c) {
-  const btn = c.key && Object.hasOwn(LINK_CLOSE, c.close)
-    ? `<div class="row"><button class="sm" data-key="${esc(c.key)}" data-verb="${esc(c.close)}" onclick="linkClose(this)">${LINK_CLOSE[c.close]}</button></div>`
+  const close = Object.hasOwn(LINK_CLOSE, c.close)
+    ? `<button class="sm" data-key="${esc(c.key)}" data-verb="${esc(c.close)}" onclick="linkClose(this)">${LINK_CLOSE[c.close]}</button>` : '';
+  const btn = c.key
+    ? `<div class="row">${close}<button class="sm" data-key="${esc(c.key)}" data-verb="hide" onclick="linkClose(this)" title="Take it off your view; it stays open for them">Hide</button></div>`
     : '';
   return `<div class="ask read link-card">
       <div class="t">${esc(c.title)}</div>
@@ -144,14 +147,15 @@ function linkCardHTML(c) {
     </div>`;
 }
 
-// Close one card by that hub's handle. Closed (204, a second tap too) drops it
-// at once; a card that changed or went (409) is just read again, no error;
-// anything else says the hub's {error} on the pane's one line.
+// Close or hide one card by that hub's handle. Done (204, a second tap too)
+// drops it at once; a card that changed or went (409) is just read again, no
+// error; anything else says the hub's {error} on the pane's one line.
 async function linkClose(btn) {
   const name = linkState.name, key = btn.dataset.key, verb = btn.dataset.verb;
   btn.disabled = true;
   try {
-    await post(`/links/${encodeURIComponent(name)}/cards/close`, { key, verb });
+    const at = `/links/${encodeURIComponent(name)}/cards/`;
+    await (verb === 'hide' ? post(at + 'hide', { key }) : post(at + 'close', { key, verb }));
     if (linkState.name === name) {
       linkState.cards = linkState.cards.filter(c => c.key !== key);
       linkState.fresh = linkState.reads + 1;

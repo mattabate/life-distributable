@@ -164,7 +164,7 @@ func TestLink(t *testing.T) {
 		case "/api/v1/guest/say":
 			w.WriteHeader(202)
 			w.Write([]byte(`{"ok":true}`))
-		case "/api/v1/guest/cards/close":
+		case "/api/v1/guest/cards/close", "/api/v1/guest/cards/hide":
 			if strings.Contains(gotBody, `"gone"`) {
 				w.WriteHeader(409)
 				w.Write([]byte(`{"error":"that card changed"}`))
@@ -227,6 +227,19 @@ func TestLink(t *testing.T) {
 			t.Fatal("close refused here first:", bad, w.Code, gotPath)
 		}
 	}
+	// Hide: the handle alone goes through; 204 and 409 pass back.
+	if w := s.do(t, "POST", "/api/v1/links/planner/cards/hide", map[string]string{"key": "k1", "verb": "done"}); w.Code != 204 || gotPath != "/api/v1/guest/cards/hide" || gotBody != `{"key":"k1"}` {
+		t.Fatal("hide:", w.Code, gotPath, gotBody)
+	}
+	if w := s.do(t, "POST", "/api/v1/links/planner/cards/hide", map[string]string{"key": "gone"}); w.Code != 409 {
+		t.Fatal("hide a changed card:", w.Code)
+	}
+	for _, bad := range []map[string]string{{"key": ""}, {"key": "a b"}} {
+		gotPath = ""
+		if w := s.do(t, "POST", "/api/v1/links/planner/cards/hide", bad); w.Code != 400 || gotPath != "" {
+			t.Fatal("hide refused here first:", bad, w.Code, gotPath)
+		}
+	}
 	if w := s.do(t, "GET", "/api/v1/links/nobody/chat", nil); w.Code != 404 {
 		t.Fatal("no such link:", w.Code)
 	}
@@ -242,7 +255,7 @@ func TestLink(t *testing.T) {
 	// A session neither reads nor writes through a link.
 	var th threads.Thread
 	json.Unmarshal(s.do(t, "POST", "/api/v1/threads", map[string]string{"prompt": "x"}).Body.Bytes(), &th)
-	for _, c := range [][2]string{{"GET", "/api/v1/links/planner/chat"}, {"POST", "/api/v1/links/planner/say"}, {"POST", "/api/v1/links/planner/cards/close"}} {
+	for _, c := range [][2]string{{"GET", "/api/v1/links/planner/chat"}, {"POST", "/api/v1/links/planner/say"}, {"POST", "/api/v1/links/planner/cards/close"}, {"POST", "/api/v1/links/planner/cards/hide"}} {
 		if w := callAs(s, SessionToken(s.token, th.ID), c[0], c[1], map[string]string{"text": "hi"}); w.Code != 403 {
 			t.Errorf("%s %s from a session: %d", c[0], c[1], w.Code)
 		}

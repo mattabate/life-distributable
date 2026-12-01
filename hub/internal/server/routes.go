@@ -157,6 +157,7 @@ func (s *Server) routes() []route {
 		{"GET /api/v1/links/{name}/chat", s.getLinkChat, false},
 		{"POST /api/v1/links/{name}/say", s.postLinkSay, false},
 		{"POST /api/v1/links/{name}/cards/close", s.postLinkClose, false},
+		{"POST /api/v1/links/{name}/cards/hide", s.postLinkHide, false},
 	}
 }
 

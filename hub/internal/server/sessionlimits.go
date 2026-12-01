@@ -55,6 +55,7 @@ var ownerOnlyRoutes = map[string]bool{
 	"GET /api/v1/links/{name}/chat":         true,
 	"POST /api/v1/links/{name}/say":         true,
 	"POST /api/v1/links/{name}/cards/close": true,
+	"POST /api/v1/links/{name}/cards/hide":  true,
 }
 
 // ownerSources: observations only the owner's devices make. App speech moves

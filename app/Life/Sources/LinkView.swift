@@ -38,7 +38,8 @@ struct LinkView: View {
                     if let error { ErrorBanner(message: error) }
                     if !cards.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(cards.enumerated()), id: \.offset) { i, c in
+                            // By the card itself, so a hidden or closed one takes only its own row.
+                            ForEach(Array(cards.enumerated()), id: \.element) { i, c in
                                 if i > 0 { Divider() }
                                 cardRow(c)
                             }
@@ -71,6 +72,7 @@ struct LinkView: View {
 
     /// A card as that hub words it: the title, its spoken line, its day, and
     /// one button when it carries `close` (Done, Read it); a decision has none.
+    /// Any card with a handle can be hidden: off this view, still open there.
     private func cardRow(_ c: LinkCard) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
@@ -84,11 +86,17 @@ struct LinkView: View {
                     .buttonStyle(.bordered).controlSize(.small)
                     .disabled(closing.contains(key))
             }
+            if let key = c.key {
+                Button("Hide") { close(key: key, verb: "hide") }
+                    .buttonStyle(.bordered).controlSize(.small).tint(.secondary)
+                    .disabled(closing.contains(key))
+                    .accessibilityHint("Takes it off your view; it stays open for them")
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
     }
 
-    /// Closed (204): the card goes at once, then the chat is read again. A 409
+    /// Closed or hidden (204): the card goes at once, then the chat is read again. A 409
     /// (it changed or went) only reads again; anything else says the hub's
     /// error and keeps it up until the next poll.
     private func close(key: String, verb: String) {
@@ -96,7 +104,11 @@ struct LinkView: View {
         Task {
             defer { closing.remove(key) }
             do {
-                try await hub.linkClose(link.name, key: key, verb: verb)
+                if verb == "hide" {
+                    try await hub.linkHide(link.name, key: key)
+                } else {
+                    try await hub.linkClose(link.name, key: key, verb: verb)
+                }
                 cards.removeAll { $0.key == key }
                 fresh = reads + 1
             } catch let e as APIError where e.status == 409 {
