@@ -264,6 +264,33 @@ func (s *Server) rewordAsk(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, a)
 }
 
+// tickAsk: one tick box in a card's steps on or off (threads.TickAsk) - the
+// owner's tap on a surface, `lifectl ask <id> tick <n> on|off` from a session.
+func (s *Server) tickAsk(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		N  *int
+		On *bool
+	}
+	if err := json.NewDecoder(jsonBody(w, r)).Decode(&in); err != nil {
+		jsonErr(w, 400, "bad json")
+		return
+	}
+	if in.N == nil || in.On == nil || *in.N < 0 {
+		jsonErr(w, 400, `want {"n": <box, from 0>, "on": true|false}`)
+		return
+	}
+	a, err := s.thr.TickAsk(r.PathValue("id"), *in.N, *in.On, s.actor(r, ""))
+	if err != nil {
+		code := 409
+		if err.Error() == "no such ask" {
+			code = 404
+		}
+		jsonErr(w, code, err.Error())
+		return
+	}
+	writeJSON(w, 200, a)
+}
+
 // setAskGoal refiles a card, open or closed, under the goal it serves
 // ("none" unfiles it).
 func (s *Server) setAskGoal(w http.ResponseWriter, r *http.Request) {

@@ -572,6 +572,12 @@ final class HubClient {
     /// by "owner" (default; the hub's key for the owner) relays a Done to the thread; "app" is a silent
     /// optimistic close (the Install tap — the hub verifies via the build report).
     func resolveAsk(_ id: String, state: String, note: String = "", by: String = "owner") async throws -> Ask { try await request("POST", "/api/v1/asks/\(id)/resolve", body: ["state": state, "by": by, "note": note]) }
+    /// Ticks (or unticks) box `n` of an open ask's detail, counted in written
+    /// order outside fenced blocks (ui.js md()); the hub keeps it in the detail.
+    func tickAsk(_ id: String, n: Int, on: Bool) async throws {
+        let _: Empty = try await request("POST", "/api/v1/asks/\(id)/tick", body: TickBody(n: n, on: on), cache: false)
+    }
+    private struct TickBody: Encodable { let n: Int; let on: Bool }
     /// Every prompt aimed at a session or delivered to it — its own future
     /// (queued) and its past. `state: "queued"` is what the session view shows.
     func prompts(state: String = "queued", thread: String = "") async throws -> [Prompt] {

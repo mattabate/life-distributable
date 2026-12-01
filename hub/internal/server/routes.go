@@ -118,6 +118,7 @@ func (s *Server) routes() []route {
 		{"POST /api/v1/asks/{id}/kind", s.setAskKind, false},
 		{"POST /api/v1/asks/{id}/goal", s.setAskGoal, false},
 		{"POST /api/v1/asks/{id}/reword", s.rewordAsk, false},
+		{"POST /api/v1/asks/{id}/tick", s.tickAsk, false},
 		{"GET /api/v1/calendar", s.calendarView, false},
 		{"POST /api/v1/calendar", s.calendarAdd, false},
 		{"GET /api/v1/away", s.calendarAway, false},

@@ -49,15 +49,19 @@ struct StyledText: View {
         // clamped preview (`lines`), where it stays one stacked text view.
         // A paragraph holding math is typeset by MathText, unless clamped.
         if text.contains("```") || text.contains("/api/v1/blobs/")
-            || (lines == nil && (text.hasPrefix("|") || text.contains("\n|") || text.contains("\n |") || hasMath(text))) {
+            || (lines == nil && (text.hasPrefix("|") || text.contains("\n|") || text.contains("\n |") || hasMath(text) || hasTicks(text))) {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(mdSegments(text, math: lines == nil).enumerated()), id: \.offset) { _, seg in
+                ForEach(Array(mdSegments(text, math: lines == nil, ticks: lines == nil).enumerated()), id: \.offset) { _, seg in
                     switch seg {
                     case .text(let t): SelectableText(attributed: cached(t), tint: UIColor(color), chat: chatHook, lines: lines)
                     case .math(let t): MathText(text: t, font: baseFont(), color: UIColor(color), lineHeight: reading ? 1.6 : 1.35)
                     case .code(let code, let lang, let head): CodeBlock(code: code, lang: lang, head: head, style: style, macSize: macSize)
                     case .files(let files): FileStrip(files: files)
                     case .table(let rows, let header, let align): tableView(rows, header: header, align: align)
+                    case .ticks(let ticks):
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(ticks, id: \.n) { t in TickRow(tick: t, words: cached(t.text), struck: cached("~~\(t.text)~~"), font: baseFont(), tint: UIColor(color), chat: chatHook) }
+                        }
                     }
                 }
             }
@@ -517,6 +521,91 @@ enum MdSegment: Equatable {
     case table([[String]], header: Bool, align: [NSTextAlignment])
     /// A paragraph holding $…$ or $$…$$ (MathText), as written.
     case math(String)
+    /// Tick-box lines in a row ("- [ ] …", "- [x] …").
+    case ticks([MdTick])
+}
+
+/// One tick box: `n` counts every box in the text in written order, fenced
+/// blocks left out, the index the console's md() and the hub's
+/// POST /asks/{id}/tick use. `indent` is the line's leading spaces.
+struct MdTick: Equatable, Hashable {
+    let n: Int
+    let on: Bool
+    let text: String
+    let indent: Int
+}
+
+/// Only a box line counts: an "a[x]" in a chat bubble stays one text view.
+func hasTicks(_ text: String) -> Bool {
+    guard text.contains("[ ]") || text.contains("[x]") || text.contains("[X]") else { return false }
+    return text.split(separator: "\n").contains { mdTickLine(String($0)) != nil }
+}
+
+/// What a tick box does: an open ask's card sets it (AskCard), and the box
+/// writes POST /asks/{id}/tick. Nil = the boxes only show what was ticked.
+/// A tick only marks where the owner is: ticking every box never closes
+/// the card.
+@MainActor final class TickHook {
+    let tick: (Int, Bool) async throws -> Void
+    init(_ tick: @escaping (Int, Bool) async throws -> Void) { self.tick = tick }
+}
+private struct TickHookKey: EnvironmentKey { static let defaultValue: TickHook? = nil }
+extension EnvironmentValues {
+    var tickHook: TickHook? {
+        get { self[TickHookKey.self] }
+        set { self[TickHookKey.self] = newValue }
+    }
+}
+
+/// One box and its words, greyed and struck through once ticked (the
+/// console's `li.tick`). Lines indented under a numbered step sit where the
+/// step's words start.
+struct TickRow: View {
+    let tick: MdTick
+    let words: NSAttributedString
+    let struck: NSAttributedString
+    let font: UIFont
+    let tint: UIColor
+    var chat: ChatHook?
+    @Environment(\.tickHook) private var hook
+    /// The owner's tap, until the card's text comes back from the hub with it.
+    @State private var mine: Bool?
+    @State private var failed: String?
+    private var on: Bool { mine ?? tick.on }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Button {
+                guard let hook else { return }
+                let next = !on
+                mine = next
+                Task {
+                    do { try await hook.tick(tick.n, next); failed = nil }
+                    catch { mine = !next; failed = error.localizedDescription }
+                }
+            } label: {
+                Image(systemName: on ? "checkmark.square.fill" : "square")
+                    .font(Font(font))
+                    .foregroundStyle(on ? Color.accentColor : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .disabled(hook == nil)
+            VStack(alignment: .leading, spacing: 2) {
+                SelectableText(attributed: on ? struck : words, tint: tint, chat: chat)
+                    .opacity(on ? 0.45 : 1)
+                if let failed { Text(failed).font(.caption).foregroundStyle(.red) }
+            }
+        }
+        .padding(.leading, tick.indent < 2 ? 0 : 19 + CGFloat((tick.indent - 2) / 2) * 14)
+        .onChange(of: tick.on) { mine = nil }
+    }
+}
+
+/// "- [ ] words" / "  * [x] words" → (indent, on, words), else nil.
+func mdTickLine(_ line: String) -> (Int, Bool, String)? {
+    guard let m = line.wholeMatch(of: /([ \t]*)[-*•]\s+\[([ xX])\]\s+(.*)/) else { return nil }
+    let lead = m.1.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+    return (lead, m.2 != " ", String(m.3))
 }
 
 /// A pipe table starting at `lines[i]`: the header row, an optional
@@ -801,9 +890,11 @@ struct MdLink: Equatable {
 
 /// `math`: a paragraph (lines between blank ones) holding math is a `.math`
 /// of its own; the paragraphs around it stay one `.text`.
-func mdSegments(_ text: String, math: Bool = false) -> [MdSegment] {
+/// `ticks`: tick-box lines are `.ticks` of their own (a card's reading text).
+func mdSegments(_ text: String, math: Bool = false, ticks: Bool = false) -> [MdSegment] {
     var out: [MdSegment] = []
     var prose: [String] = []
+    var box = 0
     let flush = {
         var run: [String] = [], para: [String] = []
         let put = {
@@ -838,6 +929,14 @@ func mdSegments(_ text: String, math: Bool = false) -> [MdSegment] {
         }
         if let (table, next) = mdTable(lines, at: i) {
             flush(); out.append(table); i = next; continue
+        }
+        if ticks, mdTickLine(lines[i]) != nil {
+            flush()
+            var run: [MdTick] = []
+            while i < lines.count, let (lead, on, words) = mdTickLine(lines[i]) {
+                run.append(MdTick(n: box, on: on, text: words, indent: lead)); box += 1; i += 1
+            }
+            out.append(.ticks(run)); continue
         }
         guard let m = lines[i].wholeMatch(of: /(\s*)(`{3,})\s*([\w.+#-]*)\s*/) else {
             prose.append(lines[i]); i += 1; continue

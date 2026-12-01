@@ -609,6 +609,7 @@ func main() {
 		// lifectl ask <id> kind decision|access|physical|read|install|other
 		// lifectl ask <id>[,<id>…] goal <goal-id>|none   refile a card (open or closed) under the goal it serves
 		// lifectl ask <id> set [--title t] [--say s] [--detail d|@file] [--goal g]   reword an open card in place
+		// lifectl ask <id> tick <n> on|off      tick or untick its n-th box (from 0)
 		need(3)
 		if os.Args[2] == "add" {
 			need(4)
@@ -690,6 +691,19 @@ func main() {
 			if failed {
 				os.Exit(1)
 			}
+			return
+		}
+		if os.Args[3] == "tick" {
+			// lifectl ask <id> tick <n> on|off - a session unticks a box that
+			// turned out not to be done (quiet: the card stays where it is).
+			need(6)
+			n, err := strconv.Atoi(os.Args[4])
+			on := map[string]bool{"on": true, "off": false}
+			v, ok := on[os.Args[5]]
+			if err != nil || !ok {
+				die("usage: lifectl ask <id> tick <n> on|off   (n counts the card's boxes from 0)")
+			}
+			c.call("POST", "/api/v1/asks/"+id+"/tick", map[string]any{"n": n, "on": v})
 			return
 		}
 		if os.Args[3] == "set" {
@@ -1823,7 +1837,7 @@ asks      asks [active|all|open|answered|done|dismissed] [--thread id]
             [--replaces id,id]   one card for one topic: closes this session's open cards it folds in
             [--new-topic]        a read card beside an open one: only for a different topic (else update it: ask <id> set)
             [--goal g]           the goal it serves when that is not the session's
-          ask <id> [done|dismiss|reopen [note] | surface mobile|web|any | kind k | goal g|none]
+          ask <id> [done|dismiss|reopen [note] | surface mobile|web|any | kind k | goal g|none | tick n on|off]
           ask <id,id,…> done|dismiss|reopen [note]   close a pile in one call
           ask <id,id,…> goal g|none                   refile a pile in one call
 calendar  cal [from] [to]

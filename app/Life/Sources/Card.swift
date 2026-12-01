@@ -182,7 +182,10 @@ struct Card: View {
     private var openBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
+                // One line, like the time: the goal's name gives way, so a
+                // narrow phone never splits the kind word in two.
                 Text(caption.prefix(1).uppercased() + caption.dropFirst().lowercased()).foregroundStyle(tint)
+                    .lineLimit(1).fixedSize()
                 if !right.isEmpty { Text(right).lineLimit(1).foregroundStyle(Self.muted) }
                 if !when.isEmpty { Text(when).lineLimit(1).fixedSize().foregroundStyle(Self.muted) }
                 Spacer()
@@ -313,7 +316,9 @@ struct Card: View {
     /// a link, a file on the hub, a thing to type (inline code), a draft box,
     /// a table, an email address, a phone number, a bare domain. The
     /// console's `ACTED`.
-    private static let actedLine = #"(?m)^\s*\d+[.)]\s|^\s*[-*+]\s+\[[ xX]\]|\]\([^)]+\)|https?://|/api/v1/blobs/|`[^`\n]+`|^\s*(```|~~~)|^\s*\||^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$|[\w.+-]+@[\w-]+\.[\w.-]+|(\+?\d{1,2}[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}|\b[\w-]+\.(com|org|net|io|ai|co|app|dev|gov|edu)\b"#
+    // A box line with any bullet the hub counts (• too): a box folded behind
+    // More would renumber the kept ones, so a tap would tick another line.
+    private static let actedLine = #"(?m)^\s*\d+[.)]\s|^\s*[-*+•]\s+\[[ xX]\]|\]\([^)]+\)|https?://|/api/v1/blobs/|`[^`\n]+`|^\s*(```|~~~)|^\s*\||^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$|[\w.+-]+@[\w-]+\.[\w.-]+|(\+?\d{1,2}[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}|\b[\w-]+\.(com|org|net|io|ai|co|app|dev|gov|edu)\b"#
 
     static func acted(_ text: String, fold: Bool) -> (kept: String, rest: String) {
         // "\r\n" is one Character to Swift and would never split on "\n".

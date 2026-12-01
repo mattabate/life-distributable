@@ -690,11 +690,26 @@ function lightStep(set, at, d) {
 }
 
 const MD_LINK_LINE = /^\s*\[[^\]]+\]\([^)\s]+\)\s*$/;
-function md(src) {
+// TICK BOXES: "- [ ] line" is a box the owner ticks to keep their place in a
+// walkthrough. Each is numbered in written order (`data-n`, the hub's
+// /asks/{id}/tick counts the same lines); `opts.tick` (an open card's id)
+// makes them tickable, otherwise they only show. A tick never closes the
+// card. Bullets indented under a numbered step sit inside that step, so a
+// step's boxes read as part of it rather than flush with the numbers.
+const MD_TICK = /^\[([ xX])\]\s+(.*)$/;
+function md(src, opts = {}) {
   const lines = String(src ?? '').split('\n');
-  let out = '', list = null, head = '';
+  let out = '', list = null, head = '', sub = false, step = false, box = 0;
   const inline = mdInline;
-  const close = () => { if (list) { out += `</${list}>`; list = null; } };
+  const item = t => {
+    const m = t.match(MD_TICK);
+    if (!m) return `<li>${inline(t)}</li>`;
+    const n = box++, on = m[1] !== ' ';
+    const act = opts.tick ? ` onchange="tickAsk('${escJS(opts.tick)}',${n},this)"` : ' disabled';
+    return `<li class="tick${on ? ' on' : ''}"><label><input type="checkbox" data-n="${n}"${on ? ' checked' : ''}${act}><span>${inline(m[2])}</span></label></li>`;
+  };
+  const endStep = () => { if (sub) { out += '</ul>'; sub = false; } if (step) { out += '</li>'; step = false; } };
+  const close = () => { endStep(); if (list) { out += `</${list}>`; list = null; } };
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const l = raw.trimEnd();
@@ -782,14 +797,20 @@ function md(src) {
       i = j - 1;
       continue;
     }
-    if ((m = l.match(/^\s*[-*•]\s+(.*)$/))) {
-      if (list !== 'ul') { close(); out += '<ul>'; list = 'ul'; }
-      out += `<li>${inline(m[1])}</li>`;
+    if ((m = l.match(/^(\s*)[-*•]\s+(.*)$/))) {
+      if (step && m[1].length >= 2) {
+        if (!sub) { out += '<ul>'; sub = true; }
+      } else if (list !== 'ul') { close(); out += '<ul>'; list = 'ul'; }
+      // "- [ ] " with only its trailing space is a box to the hub and the
+      // phone; trimEnd took that space, so put it back for MD_TICK.
+      out += item(/^\[[ xX]\]$/.test(m[2]) && /\s$/.test(raw) ? m[2] + ' ' : m[2]);
     } else if ((m = l.match(/^\s*(\d+)[.)]\s+(.*)$/))) {
       // A list a block interrupted picks up at the number it was written
       // with: steps "1." ```…``` "2." "3." read 1, 1, 2 without `start`.
+      endStep();
       if (list !== 'ol') { close(); out += m[1] === '1' ? '<ol>' : `<ol start="${+m[1]}">`; list = 'ol'; }
-      out += `<li>${inline(m[2])}</li>`;
+      out += `<li>${inline(m[2])}`;
+      step = true;
     } else if ((m = l.match(/^(#{1,4})\s+(.*)$/))) {
       close(); out += `<h3>${inline(m[2])}</h3>`;
     } else if (l.trim() === '') {
@@ -1111,10 +1132,10 @@ function splitPictures(detail) {
   }
   return [rest.join('\n').trim(), pics.length ? filesHTML(pics) : ''];
 }
-function askBody(detail, key) {
-  if (!isLongText(detail)) return md(detail);
+function askBody(detail, key, tick) {
+  if (!isLongText(detail)) return md(detail, { tick });
   const open = cardLongOpen.has(key);
-  return `<div class="ask-long${open ? ' open' : ''}">${md(detail)}</div>
+  return `<div class="ask-long${open ? ' open' : ''}">${md(detail, { tick })}</div>
     ${foldButtonHTML(open, `toggleCardLong(this,'${escJS(key)}')`)}`;
 }
 // THE SPOKEN LINE IS THE CARD; THE GREY UNDER IT STEPS BACK. On a card whose
@@ -1140,10 +1161,12 @@ function askBody(detail, key) {
 const FOLD_KINDS = ['read', 'physical', 'access', 'other'];
 const askFolds = a => FOLD_KINDS.includes(a.kind) && !String(a.said || '').trim().endsWith('…')
   && plainText(a.said).length > plainText(a.title).length + Math.min(plainText(a.thread_title).length, 80) + 40;
-// What the owner acts on, a line at a time: a numbered step, a checkbox, a
-// link, a file on the hub, a thing to type (inline code), a draft box, a
-// table, an email address, a phone number, a bare domain.
-const ACTED = /^\s*\d+[.)]\s|^\s*[-*+]\s+\[[ xX]\]|\]\([^)]+\)|https?:\/\/|\/api\/v1\/blobs\/|`[^`\n]+`|^\s*(```|~~~)|^\s*\||^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$|[\w.+-]+@[\w-]+\.[\w.-]+|(\+?\d{1,2}[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}|\b[\w-]+\.(com|org|net|io|ai|co|app|dev|gov|edu)\b/m;
+// What the owner acts on, a line at a time: a numbered step, a checkbox (any
+// bullet the hub counts, • too: a box left behind More would renumber the
+// kept ones, so a tap would tick another line), a link, a file on the hub, a
+// thing to type (inline code), a draft box, a table, an email address, a
+// phone number, a bare domain.
+const ACTED = /^\s*\d+[.)]\s|^\s*[-*+•]\s+\[[ xX]\]|\]\([^)]+\)|https?:\/\/|\/api\/v1\/blobs\/|`[^`\n]+`|^\s*(```|~~~)|^\s*\||^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$|[\w.+-]+@[\w-]+\.[\w.-]+|(\+?\d{1,2}[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}|\b[\w-]+\.(com|org|net|io|ai|co|app|dev|gov|edu)\b/m;
 function actedDetail(detail, fold) {
   const text = String(detail || '').replace(/\r\n?/g, '\n');
   if (!fold || !text.trim()) return [text, ''];
@@ -1172,11 +1195,24 @@ function actedDetail(detail, fold) {
   blocks.forEach((b, i) => { if (!keep[i] && keep[i + 1] && label(b)) keep[i] = true; });
   return [blocks.filter((_, i) => keep[i]).join('\n\n'), blocks.filter((_, i) => !keep[i]).join('\n\n')];
 }
-function detailHTML(detail, key, fold) {
+// A tick on a card's box (md): the hub keeps it in the card's words, so the
+// session reads the owner's ticks and can take one back. A refused tick is
+// undone.
+async function tickAsk(id, n, box) {
+  const on = box.checked, li = box.closest('li');
+  if (li) li.classList.toggle('on', on);
+  try { await post(`/asks/${id}/tick`, { n, on }); } catch (e) {
+    box.checked = !on;
+    if (li) li.classList.toggle('on', !on);
+    toast(e.message || String(e));
+  }
+}
+// `tick`: an open card's id, so its tick boxes are the owner's to tick (md).
+function detailHTML(detail, key, fold, tick) {
   const [kept, rest] = actedDetail(detail, fold);
-  if (!rest) return askBody(kept, key);
+  if (!rest) return askBody(kept, key, tick);
   const open = cardLongOpen.has(key + ':more');
-  return `<div class="card-kept"${open || !kept ? ' hidden' : ''}>${kept ? askBody(kept, key) : ''}</div><div class="card-rest"${open ? '' : ' hidden'}>${md(detail)}</div>
+  return `<div class="card-kept"${open || !kept ? ' hidden' : ''}>${kept ? askBody(kept, key, tick) : ''}</div><div class="card-rest"${open ? '' : ' hidden'}>${md(detail, { tick })}</div>
     <button type="button" class="fold small" onclick="toggleCardMore(this,'${escJS(key)}')">${open ? 'Less' : 'More'}</button>`;
 }
 function toggleCardMore(btn, key) {
@@ -1488,7 +1524,9 @@ function askHTML(a, opened, armed, cost) {
     ref: 'ask', id: a.id, title: a.title, verb: a.verb || 'for you',
     tint: paused && open ? 'paused' : err ? 'err-card' : read ? 'read' : install ? 'install' : '',
     mark: answered ? '⏳ ' : paused ? PAUSE_MARK + ' ' : err ? '⚠︎ ' : read ? '🔵 ' : install ? '📲 ' : '🔴 ',
-    body: paused && open || err ? '' : detailHTML(text, 'ask:' + a.id, open && askFolds(a)), pics: paused && open || err ? '' : pics,
+    // No ticking where the link lines were taken out: the hub counts boxes on
+    // those lines too, so a tap would tick another line.
+    body: paused && open || err ? '' : detailHTML(text, 'ask:' + a.id, open && askFolds(a), open && !(install && !mac) && a.id), pics: paused && open || err ? '' : pics,
     // After the detail, just above the buttons: the pause bar, or an item's
     // steps (each its own Did it · Skip · Reply, staged on the chat's bar
     // until Send), which are its buttons.

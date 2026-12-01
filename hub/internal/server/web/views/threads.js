@@ -991,7 +991,9 @@ async function refreshThread(id, first) {
   // …and so does its "Waiting to speak" mark, which flips with no change of
   // state (2026-09-28: the card kept "Waiting to speak" while its row said
   // speaking, until a reload).
-  const askKey = (asks || []).map(a => a.id + ':' + a.state + ':' + (a.message_id || 0) + (a.waiting_to_speak ? ':w' : '') + (a.speaking ? ':s' : '')).join(',');
+  // updated_at: a tick from the phone or a session (`lifectl ask <id> tick`)
+  // only rewrites the detail, and the open console kept the old box.
+  const askKey = (asks || []).map(a => a.id + ':' + a.state + ':' + (a.message_id || 0) + ':' + (a.updated_at || '') + (a.waiting_to_speak ? ':w' : '') + (a.speaking ? ':s' : '')).join(',');
   // A rec changes without a message when he decides it (from the Recs page
   // or this card), and moves under its reply when that lands.
   const recKey = recs.map(r => r.id + ':' + r.status + ':' + (r.message_id || 0) + ':' + (r.updated_at || '')).join(',');

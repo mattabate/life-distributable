@@ -389,6 +389,122 @@ func (m *Manager) saidSince(threadID string, at time.Time) bool {
 	return err == nil && t.After(at)
 }
 
+// tickBox is one `- [ ] line` in a card's detail, the pattern the console and
+// the apps draw boxes from (a `+ [ ]` line is prose to them). tickFence is
+// their fence too (ui.js md, StyledText mdSegments): three or more backticks
+// and at most one language word open it, a line of only backticks at least as
+// long closes it, and ~~~ is no fence. Toggling on any ``` or ~~~ line would
+// number boxes differently from the one the owner tapped.
+var (
+	tickBox   = regexp.MustCompile(`^(\s*[-*•]\s+\[)[ xX](\]\s.*)$`)
+	tickFence = regexp.MustCompile("^\\s*(`{3,})\\s*[\\w.+#-]*\\s*$")
+)
+
+// ErrNoSuchBox: the n-th tick box is past the card's last one.
+var ErrNoSuchBox = errors.New("no such tick box")
+
+// TickDetail sets the n-th (0-based) tick box in detail, counting only box
+// lines outside code fences, to [x] (on) or [ ].
+func TickDetail(detail string, n int, on bool) (string, error) {
+	lines, fence, seen := strings.Split(detail, "\n"), "", 0
+	for i, l := range lines {
+		if fence != "" {
+			if t := strings.TrimSpace(l); strings.HasPrefix(t, fence) && strings.Trim(t, "`") == "" {
+				fence = ""
+			}
+			continue
+		}
+		if m := tickFence.FindStringSubmatch(l); m != nil {
+			fence = m[1]
+			continue
+		}
+		if !tickBox.MatchString(l) {
+			continue
+		}
+		if seen == n {
+			mark := " "
+			if on {
+				mark = "x"
+			}
+			lines[i] = tickBox.ReplaceAllString(l, "${1}"+mark+"${2}")
+			return strings.Join(lines, "\n"), nil
+		}
+		seen++
+	}
+	return "", ErrNoSuchBox
+}
+
+// TickAsk ticks or unticks one box in an open card's steps: the owner ticks
+// as they go, a session unticks one that turned out not to be done. Ticking
+// never closes the card, reopens it, speaks it or moves it; the trail records
+// who ticked which box.
+//
+// The write holds only on the detail it was worked out from (detail=? on the
+// UPDATE), and a lost race reads again: two quick taps (box 0, then box 1 in
+// one round trip) both read the old detail, and a whole-detail write would
+// drop the first tick.
+func (m *Manager) TickAsk(id string, n int, on bool, by string) (Ask, error) {
+	for try := 0; try < 8; try++ {
+		a, err := m.GetAsk(id)
+		if err != nil {
+			return Ask{}, errors.New("no such ask")
+		}
+		if a.State != "open" && a.State != "answered" {
+			return Ask{}, errors.New("a closed card keeps its ticks")
+		}
+		// The row as stored, not as GetAsk shows it: a reworded card's detail
+		// is listed only on the way out, and a write held on the listed words
+		// never matched the row (every tick on such a card answered 409).
+		var stored string
+		if err := m.db.QueryRow(`SELECT COALESCE(detail,'') FROM items WHERE id=?`, id).Scan(&stored); err != nil {
+			return Ask{}, errors.New("no such ask")
+		}
+		shown := ListifyDetail(stored)
+		detail, err := TickDetail(shown, n, on)
+		if err != nil {
+			return Ask{}, err
+		}
+		if detail == shown {
+			return a, nil
+		}
+		wrote, err := m.tickWrite(a, stored, detail, n, on, by)
+		if err != nil {
+			return Ask{}, err
+		}
+		if wrote {
+			return m.GetAsk(id)
+		}
+	}
+	return Ask{}, errors.New("the card kept changing under the tick; try again")
+}
+
+// tickWrite stores a ticked detail and its trail line in one transaction,
+// only while the row still holds stored in an open state (false = it moved).
+func (m *Manager) tickWrite(a Ask, stored, detail string, n int, on bool, by string) (bool, error) {
+	now := ts(time.Now())
+	note := fmt.Sprintf("ticked box %d", n)
+	if !on {
+		note = fmt.Sprintf("unticked box %d", n)
+	}
+	tx, err := m.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE items SET detail=?, updated_at=? WHERE id=? AND detail=? AND state IN ('open','answered')`, detail, now, a.ID, stored)
+	if err != nil {
+		return false, err
+	}
+	if k, _ := res.RowsAffected(); k == 0 {
+		return false, nil
+	}
+	if _, err := tx.Exec(`INSERT INTO item_events (item_id, ts, actor, from_state, to_state, note) VALUES (?,?,?,?,?,?)`,
+		a.ID, now, by, a.State, a.State, note); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
 func newAskID() string { return store.NewID("ask") }
 
 func normTitle(s string) string {

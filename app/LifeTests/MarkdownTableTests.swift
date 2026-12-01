@@ -36,7 +36,7 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertEqual(kept("```\na\n~~~\n\nb\n```\n\nWhy."), "```\na\n~~~\n\nb\n```")
         XCTAssertEqual(kept("Why.\r\n\r\n1. Go\r\n"), "1. Go")
         XCTAssertEqual(kept("Why.\n\nRun this:\n\n    make ship"), "Run this:\n\n    make ship")
-        for b in ["- [ ] Sign the form", "Run `make ship` there.", "Write to sam@example.org today.", "Call 800-555-0128 after two.",
+        for b in ["- [ ] Sign the form", "• [ ] Check A", "Run `make ship` there.", "Write to sam@example.org today.", "Call 800-555-0128 after two.",
                   "It is on example.com under Book.", "Day | Price\n--- | ---\nMon | 4"] {
             XCTAssertEqual(kept("Why.\n\n" + b), b)
         }
@@ -140,5 +140,20 @@ final class MarkdownTableTests: XCTestCase {
         }
         XCTAssertTrue(hasMath("so $x$."))
         XCTAssertEqual(mdSegments("a $x$ b"), [.text("a $x$ b")])
+    }
+
+    /// Boxes count in written order with fences left out, as ui.js md() does.
+    func testTickBoxesAreNumberedRuns() {
+        let text = "1. Open the site\n   - [x] Sign in\n   - [ ] Pick the app\n```\n- [ ] not a box\n```\n2. Keys\n- [ ] Copy the key"
+        XCTAssertEqual(mdSegments(text, ticks: true), [
+            .text("1. Open the site"),
+            .ticks([MdTick(n: 0, on: true, text: "Sign in", indent: 3), MdTick(n: 1, on: false, text: "Pick the app", indent: 3)]),
+            .code("- [ ] not a box", lang: ""),
+            .text("2. Keys"),
+            .ticks([MdTick(n: 2, on: false, text: "Copy the key", indent: 0)]),
+        ])
+        XCTAssertEqual(mdSegments("- [ ] a"), [.text("- [ ] a")])
+        XCTAssertTrue(hasTicks("Steps:\n- [ ] a"))
+        XCTAssertFalse(hasTicks("see a[x] and [ ] here"))
     }
 }
