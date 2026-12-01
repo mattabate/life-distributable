@@ -119,6 +119,10 @@ struct AskCard: View {
              // Reopen inside (the console's askHTML `folded`).
              folded: !closed ? nil : a.folded == "dismissed" || a.state == "dismissed" ? "✕ dismissed" : "✓ " + (a.folded ?? a.state),
              buttons: buttons, busy: busy, error: error)
+        // The owner's tick boxes on an open card, kept on the hub so the
+        // session sees where they are; ticking them all closes nothing. None
+        // where the link lines were taken out: the hub counts boxes on those too.
+        .environment(\.tickHook, closed || a.detailWithoutLinks != a.detail ? nil : TickHook { [hub, id = a.id] (n: Int, on: Bool) in try await hub.tickAsk(id, n: n, on: on) })
         .contextMenu {
             if !closed { Button { respond("") } label: { Label("Respond", systemImage: "arrowshape.turn.up.left") } }
             if !closed, a.kind == "read" {

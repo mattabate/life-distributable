@@ -343,6 +343,22 @@ test('md: a line that is only a hub file draws the file; anywhere else it is a l
   assert.equal(mdInline('see ![x](https://h/a.png) here'), 'see <a href="https://h/a.png" target="_blank" rel="noopener">x</a> here');
 });
 
+test('md: tick boxes, and bullets indented under a step sit inside it', () => {
+  const d = '1. **Copy the paths**\n   - [x] Top right, **Development**\n   - [ ] Click Paths\n2. Save\n   - [ ] Press Save';
+  const h = md(d);
+  assert.match(h, /^<ol><li><strong>Copy the paths<\/strong><ul><li class="tick on"><label><input type="checkbox" data-n="0" checked disabled><span>Top right, <strong>Development<\/strong><\/span><\/label><\/li>/);
+  assert.match(h, /<\/ul><\/li><li>Save<ul><li class="tick"><label><input type="checkbox" data-n="2" disabled>/);
+  assert.match(h, /<\/ul><\/li><\/ol>$/);
+  // An open card's boxes are the owner's to tick; the count runs in written order.
+  assert.match(md(d, { tick: 'ask-1' }), /data-n="1" onchange="tickAsk\('ask-1',1,this\)"/);
+  assert.equal(md('- [ ] a\n- b'), '<ul><li class="tick"><label><input type="checkbox" data-n="0" disabled><span>a</span></label></li><li>b</li></ul>');
+  // "- [ ] " with only its trailing space is a box on the hub, so it is box 0
+  // here too and the next one stays box 1.
+  assert.match(md('- [ ] \n- [ ] b'), /data-n="0" disabled><span><\/span>.*data-n="1" disabled><span>b</);
+  // A flush bullet after a step still ends the steps.
+  assert.equal(md('1. a\n- b'), '<ol><li>a</li></ol><ul><li>b</li></ul>');
+});
+
 test('md: a fenced block keeps its text verbatim under a Copy button', () => {
   const box = (lang, text) => `<div class="md-code"><div class="md-code-bar"><span>${lang}</span>` +
     `<button type="button" class="md-copy" onclick="mdCopy(this)">Copy</button></div><pre><code>${text}</code></pre></div>`;
@@ -578,7 +594,7 @@ test('a card under a session\'s own spoken line keeps only what is acted on; the
   // More kept: a checkbox, a thing to type, an address, a number, a bare
   // site, a table with no leading pipe, an indented command under its label,
   // a flush paragraph between two steps. Plain bullets and prose still fold.
-  for (const b of ['- [ ] Sign the form', 'Run `make ship` there.', 'Write to sam@example.org today.', 'Call 800-555-0128 after two.',
+  for (const b of ['- [ ] Sign the form', '• [ ] Check A', 'Run `make ship` there.', 'Write to sam@example.org today.', 'Call 800-555-0128 after two.',
     'It is on example.com under Book.', 'Day | Price\n--- | ---\nMon | 4'])
     assert.deepEqual(actedDetail('Why.\n\n' + b, true), [b, 'Why.'], b);
   assert.deepEqual(actedDetail('Why.\n\nRun this:\n\n    make ship', true), ['Run this:\n\n    make ship', 'Why.']);

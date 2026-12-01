@@ -1103,6 +1103,9 @@ func TestDated(t *testing.T) {
 			t.Fatalf("%s/%s: %+v", x.via, x.state, r)
 		}
 	}
+	// The approved one runs on its own goroutine: let it finish, or it writes
+	// into the temp dir while the test removes it.
+	waitState(t, q, b.ID, "done")
 }
 
 func TestValidation(t *testing.T) {

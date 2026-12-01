@@ -1706,6 +1706,48 @@ func TestRewordAskAndFindThreads(t *testing.T) {
 	}
 }
 
+// Tick boxes in a card's steps flip one at a time, counting only the lines
+// the surfaces draw as boxes (fences skipped, a `+ [ ]` line is prose), and
+// the card neither moves nor closes.
+func TestTickAsk(t *testing.T) {
+	s := newTest(t)
+	do := func(url, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", url, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer secret")
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w
+	}
+	var th struct{ ID string }
+	json.Unmarshal(do("/api/v1/threads", `{"prompt":"Setup steps.","title":"Setup"}`).Body.Bytes(), &th)
+	detail := "1. Paths\n   - [ ] Switch to Production\n```\n- [ ] not a box\n```\n+ [ ] prose\n   * [X] Click Paths\n•  [ ] Save"
+	b, _ := json.Marshal(map[string]string{"thread_id": th.ID, "title": "Copy the settings paths", "kind": "physical", "detail": detail})
+	var a struct{ ID string }
+	json.Unmarshal(do("/api/v1/asks", string(b)).Body.Bytes(), &a)
+	var got struct{ Detail, State string }
+	w := do("/api/v1/asks/"+a.ID+"/tick", `{"n":2,"on":true}`)
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != 200 || !strings.Contains(got.Detail, "•  [x] Save") || !strings.Contains(got.Detail, "- [ ] not a box") || !strings.Contains(got.Detail, "+ [ ] prose") || got.State != "open" {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	w = do("/api/v1/asks/"+a.ID+"/tick", `{"n":1,"on":false}`)
+	if !strings.Contains(w.Body.String(), `* [ ] Click Paths`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	for body, code := range map[string]int{`{"n":3,"on":true}`: 409, `{"n":0}`: 400, `{"n":-1,"on":true}`: 400} {
+		if w := do("/api/v1/asks/"+a.ID+"/tick", body); w.Code != code {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body)
+		}
+	}
+	if w := do("/api/v1/asks/ask-nope/tick", `{"n":0,"on":true}`); w.Code != 404 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	do("/api/v1/asks/"+a.ID+"/resolve", `{"state":"done"}`)
+	if w := do("/api/v1/asks/"+a.ID+"/tick", `{"n":0,"on":true}`); w.Code != 409 {
+		t.Fatalf("closed: %d %s", w.Code, w.Body)
+	}
+}
+
 // The meeting routes answer; the room's rules are the package's
 // (threads.TestMeetingPostsWakeTheOthers).
 func TestMeetingsAPI(t *testing.T) {

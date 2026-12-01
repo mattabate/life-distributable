@@ -458,6 +458,18 @@ textarea { resize: vertical; }
 /* A cell that is one link: the link's box stretches over the whole cell. */
 .md-table .md-link { position: relative; }
 .md-table .md-link a::after { content: ""; position: absolute; inset: 0; }
+/* A tick box line (ui.js md): a ticked line greys and strikes through. A
+   bullet under a step sits inside it, and a list of only boxes starts where
+   its step's words start. */
+ul:has(> li.tick):not(:has(> li:not(.tick))) { padding-left: 0; }
+/* Mixed with plain bullets: the box stands in the bullet's column. */
+ul:has(> li:not(.tick)) > li.tick { margin-left: -20px; }
+li.tick { list-style: none; }
+li.tick label { display: flex; gap: 7px; align-items: baseline; cursor: pointer; }
+li.tick input { flex: none; margin: 0; position: relative; top: 2px; cursor: pointer; }
+li.tick input:disabled { cursor: default; }
+li.tick.on span { opacity: .45; text-decoration: line-through; }
+ol > li > ul { margin-top: 4px; }
 /* Math (ui.js mdMath): an equation wider than the card slides sideways
    rather than spilling past it. */
 .md-math, .katex-display { margin: 6px 0 8px; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
