@@ -476,6 +476,12 @@ final class HubClient {
         let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
         let _: Empty = try await request("POST", "/api/v1/links/\(n)/cards/close", body: ["key": key, "verb": verb])
     }
+    /// Hide one card that hub shows (any kind): it leaves this view and stays
+    /// open for that hub's owner. The same 204 and 409 as linkClose.
+    func linkHide(_ name: String, key: String) async throws {
+        let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+        let _: Empty = try await request("POST", "/api/v1/links/\(n)/cards/hide", body: ["key": key])
+    }
     func threads(archived: Bool = false) async throws -> [Thread] { try await request("GET", archived ? Self.threadsPath + "?archived=1" : Self.threadsPath) }
     func thread(_ id: String) async throws -> Thread { try await request("GET", "/api/v1/threads/\(id)", cache: true) }
     func threadMessages(_ id: String) async throws -> [ThreadMessage] { try await request("GET", Self.messagesPath(id), cache: true) }

@@ -194,7 +194,8 @@ test('a card that carries close gets one button; it closes by key, a 409 just re
   ];
   await refreshLink('planner');
   const html = el('link-body').innerHTML;
-  assert.equal((html.match(/<button/g) || []).length, 2, 'a decision and an unknown verb get none');
+  assert.equal((html.match(/onclick="linkClose\(this\)">(Done|Read it)</g) || []).length, 2, 'a decision and an unknown verb get no close');
+  assert.equal((html.match(/data-verb="hide"/g) || []).length, 5, 'every card can be hidden, a decision too');
   // A poll started before a close answers after it: its cards are dropped.
   const all = chat.cards.slice(), real = globalThis.get;
   let answer;
@@ -216,11 +217,20 @@ test('a card that carries close gets one button; it closes by key, a 409 just re
   assert.deepEqual(posts.pop(), ['/links/planner/cards/close', { key: 'k"1', verb: 'done' }]);
   assert.ok(reads.slice(n).some(u => u.startsWith('/links/planner/chat')));
   assert.ok(!linkState.cards.some(c => c.key === 'k"1'));
+  // Hide: the handle alone goes to cards/hide, and the card goes at once.
+  const before = chat.cards;
+  chat.cards = before.filter(c => c.key !== 'k3');
+  await linkClose({ dataset: { key: 'k3', verb: 'hide' }, disabled: false });
+  assert.deepEqual(posts.pop(), ['/links/planner/cards/hide', { key: 'k3' }]);
+  assert.ok(!linkState.cards.some(c => c.key === 'k3'), 'a hidden card is gone');
+  chat.cards = before;
   // 409: no error line, just a fresh read. Another failure says its {error}.
   const saved = globalThis.post;
   globalThis.post = async () => { const e = new Error('that card changed'); e.status = 409; throw e; };
   await linkClose({ dataset: { key: 'k2', verb: 'read' }, disabled: false });
   assert.equal(linkState.err, '');
+  await linkClose({ dataset: { key: 'k2', verb: 'hide' }, disabled: false });
+  assert.equal(linkState.err, '', 'a stale hide reads again too');
   globalThis.post = async () => { const e = new Error('too many <today>'); e.status = 429; throw e; };
   const b = { dataset: { key: 'k2', verb: 'read' }, disabled: false };
   await linkClose(b);

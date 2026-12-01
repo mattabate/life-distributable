@@ -717,7 +717,8 @@ routes. The other hub decides what its door shows. This hub serves no guest
 door of its own: a link points at a hub that answers `GET /api/v1/guest/chat`
 (`?after=&limit=` → `{messages: [{id, ts, from: you|them, text}], cards:
 [{key, title, say?, day, close?}]}`; `key` is that hub's handle, never a card id), `POST /api/v1/guest/say` (`{text}`)
-and `POST /api/v1/guest/cards/close` (`{key, verb}`) to a Bearer key, and that
+`POST /api/v1/guest/cards/close` (`{key, verb}`) and `POST
+/api/v1/guest/cards/hide` (`{key}`) to a Bearer key, and that
 hub's door is its own code, not this tree's.
 
 ### POST /api/v1/door/say
@@ -751,8 +752,8 @@ key is in it.
 hub's `GET /api/v1/guest/chat` answer and status as it gave them, a JSON object
 such as `{messages: [{id, ts, from: you|them, text}], cards?: [{key, title,
 say?, day, close?}]}`. `from` is `you` for the owner's own words. `cards` are
-what that hub shows its guest; only one that carries `close` can be closed
-here (below), the rest are read-only. Owner-only. 404 for no such link, 503 while
+what that hub shows its guest; one that carries `close` can be closed here,
+and any can be hidden (below). Owner-only. 404 for no such link, 503 while
 `key_file` is missing or empty, 502 when the other hub cannot be reached or
 answers anything but JSON (a redirect is never followed: it would carry the
 key elsewhere).
@@ -778,3 +779,11 @@ the card's own `close` (`done` or `read`), and a card without one has no
 button. Its answer passed through: 204 closed (again: 204), 409 the card
 changed or is gone (read the chat again, no error), 429 its daily limit. 400
 for a bad key or verb. Owner-only, the same 404/503/502 as the chat.
+
+### POST /api/v1/links/{name}/cards/hide
+`{key}` → the other hub's `POST /api/v1/guest/cards/hide` with the same body
+and the link's key: the card leaves the owner's view of that hub and stays
+open for that hub's owner, who may share it again. Any shared card can be
+hidden, a decision too. Its answer passed through: 204 hidden (again: 204),
+409 the card changed or is gone (read the chat again, no error), 429 its daily
+limit. 400 for a bad key. Owner-only, the same 404/503/502 as the chat.

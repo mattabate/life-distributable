@@ -22,8 +22,8 @@ import (
 // Links: another hub's guest door, read and written for the owner from their
 // own surfaces (hub.json `links`; config.Link). The other hub's owner opened
 // the door and handed over its key; it sits in key_file, and this hub sends it
-// on three calls only, GET /api/v1/guest/chat, POST /api/v1/guest/say and
-// POST /api/v1/guest/cards/close, to a tailnet host (config refuses any other). The answer is passed through as
+// on four calls only, GET /api/v1/guest/chat, POST /api/v1/guest/say,
+// POST /api/v1/guest/cards/close and POST /api/v1/guest/cards/hide, to a tailnet host (config refuses any other). The answer is passed through as
 // JSON: the other hub decides what its door shows. Owner-only
 // (sessionlimits.go): the words are the owner's, so no session writes them,
 // and what the other hub shows its guest is the owner's to read, not a
@@ -144,7 +144,7 @@ func (s *Server) postLinkClose(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in, 4<<10) {
 		return
 	}
-	if in.Key == "" || len(in.Key) > 256 || strings.ContainsFunc(in.Key, func(c rune) bool { return c <= ' ' || c > '~' }) {
+	if !linkKeyOK(in.Key) {
 		jsonErr(w, 400, "key: that hub's handle for the card")
 		return
 	}
@@ -154,6 +154,34 @@ func (s *Server) postLinkClose(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := json.Marshal(map[string]string{"key": in.Key, "verb": in.Verb})
 	s.linkCall(w, r.PathValue("name"), l, "POST", "/api/v1/guest/cards/close", body)
+}
+
+// postLinkHide: POST /api/v1/links/{name}/cards/hide {key} — the owner taking
+// one shared card off their own view, by that hub's handle, to its
+// POST /api/v1/guest/cards/hide. The card stays open for that hub's owner;
+// any card may be hidden, a decision too.
+func (s *Server) postLinkHide(w http.ResponseWriter, r *http.Request) {
+	l, ok := s.link(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Key string `json:"key"`
+	}
+	if !decode(w, r, &in, 4<<10) {
+		return
+	}
+	if !linkKeyOK(in.Key) {
+		jsonErr(w, 400, "key: that hub's handle for the card")
+		return
+	}
+	body, _ := json.Marshal(map[string]string{"key": in.Key})
+	s.linkCall(w, r.PathValue("name"), l, "POST", "/api/v1/guest/cards/hide", body)
+}
+
+// linkKeyOK: a card handle as a door hands it out, printable ASCII, no spaces.
+func linkKeyOK(k string) bool {
+	return k != "" && len(k) <= 256 && !strings.ContainsFunc(k, func(c rune) bool { return c <= ' ' || c > '~' })
 }
 
 func (s *Server) link(w http.ResponseWriter, r *http.Request) (config.Link, bool) {
