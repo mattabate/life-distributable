@@ -516,7 +516,10 @@ struct ThreadDetail: View {
         // Steps, not tool calls; the count still opens the chain.
         let steps: String = n > 0 ? "\(n) step" + (n == 1 ? "" : "s") : ""
         let words: String = [steps, helpersWords(helpers)].filter { !$0.isEmpty }.joined(separator: " · ")
-        let facts: String = thread.turnFacts(withCalls: false)
+        // What the hub runs for the turn is a step in the opened chain; with the
+        // chain shut it is words on this line, so it is never drawn nowhere.
+        let acts: [String] = chainOpen && ownChain ? [] : hubActions.map { "the hub is running: " + ($0.description ?? "action") }
+        let facts: String = (acts + [thread.turnFacts(withCalls: false)]).filter { !$0.isEmpty }.joined(separator: " · ")
         let rest: String = facts.isEmpty ? "" : " · " + facts
         #if targetEnvironment(macCatalyst)
         let link: Color = chainOpen ? Web.accent : Web.muted
@@ -562,6 +565,15 @@ struct ThreadDetail: View {
                     callsView(ch.steps, all: chainAll, total: total, earlier: { Task { await chainEarlier() } }).padding(.leading, 16)
                 }
                 ForEach(ch.helpers, id: \.self) { d in helperRow(d) }
+            }
+            // What the hub runs for the turn is one more step in here, not a
+            // second dot under the line.
+            ForEach(hubActions, id: \.self) { k in
+                TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                    let age = taskAge(k, now: ctx.date)
+                    Text("The hub is running: \(k.description ?? "action")" + (age.isEmpty ? "" : " · " + age)).fixedSize(horizontal: false, vertical: true)
+                }
+                if k.total ?? 0 > 0 || !(k.doing ?? "").isEmpty { ActionProgress(k: k) }
             }
         }
         .font(font)
@@ -666,22 +678,15 @@ struct ThreadDetail: View {
 
     /// The turn's background helpers under the working line (the console's
     /// #run-tasks), each opening to its log: a shell job's newest output
-    /// lines, a subagent's calls. An approved action the hub runs is its own
-    /// working line, turn or not, its bar and newest line under the words
-    /// (the console's actionRunHTML). Once it has run it leaves no card.
+    /// lines, a subagent's calls. An action the hub runs with no turn at work
+    /// is the one working line, its bar and newest line under the words (the
+    /// console's actionRunHTML); during a turn it is a step in the chain
+    /// (`chainView`), so one dot blinks, never two. Once it has run it leaves
+    /// no card.
+    var hubActions: [TurnTask] { thread.running_actions ?? [] }
+
     @ViewBuilder var taskRows: some View {
-        let running: [TurnTask] = thread.running_actions ?? []
-        ForEach(running, id: \.self) { k in
-            VStack(alignment: .leading, spacing: 3) {
-                TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                    let age = taskAge(k, now: ctx.date)
-                    workingLine(Text("Running your approved action: \(k.description ?? "action")" + (age.isEmpty ? "" : " · " + age)))
-                }
-                if k.total ?? 0 > 0 || !(k.doing ?? "").isEmpty {
-                    ActionProgress(k: k).padding(.leading, Device.isMac ? 29 : 42).padding(.trailing)
-                }
-            }.padding(.top, 4)
-        }
+        let running: [TurnTask] = thread.status == "running" ? [] : hubActions
         let tasks: [TurnTask] = thread.turn_tasks ?? []
         if !tasks.isEmpty {
             // The desktop's rows are boxes: both edges on the message rows',
@@ -695,13 +700,27 @@ struct ThreadDetail: View {
                 ForEach(tasks, id: \.self) { k in
                     let tid: String = k.id ?? ""
                     let open: Bool = !tid.isEmpty && taskOpen == tid
-                    TaskRow(k: k, open: open, tap: tid.isEmpty || k.type == "action" ? nil : { toggleTask(tid) }) {
+                    TaskRow(k: k, who: thread.title, open: open, tap: tid.isEmpty || k.type == "action" ? nil : { toggleTask(tid) }) {
                         if open { taskLogView(tid) }
                     }
                 }
             }
             .padding(.leading, inset).padding(.horizontal).padding(.top, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // Each line says who is doing it: the session's helpers sit under its
+        // own line wearing its name, the hub's action comes last and says the
+        // hub runs it, approved or not.
+        ForEach(running, id: \.self) { k in
+            VStack(alignment: .leading, spacing: 3) {
+                TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                    let age = taskAge(k, now: ctx.date)
+                    workingLine(Text("The hub is running: \(k.description ?? "action")" + (age.isEmpty ? "" : " · " + age)))
+                }
+                if k.total ?? 0 > 0 || !(k.doing ?? "").isEmpty {
+                    ActionProgress(k: k).padding(.leading, Device.isMac ? 29 : 42).padding(.trailing)
+                }
+            }.padding(.top, 4)
         }
     }
 
@@ -888,7 +907,7 @@ struct ThreadDetail: View {
                         if thread.status == "running" {
                             if (thread.turn_tools ?? 0) == 0, let s = startingSince {
                                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                                    workingLine("starting · \(max(0, Int(ctx.date.timeIntervalSince(s)))) s", stop: true)
+                                    workingLine("starting · \(max(0, Int(ctx.date.timeIntervalSince(s)))) s" + hubActions.map { " · the hub is running: " + ($0.description ?? "action") }.joined(), stop: true)
                                 }
                             } else {
                                 workingFacts()

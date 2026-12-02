@@ -216,12 +216,31 @@ test('the tool chain: what the turn is doing, what it waits on, its helpers', ()
   assert.match(taskRowHTML(th.running_actions[0]), /<span class="verb">action<\/span>/);
   // In the pane an action is its own working line, not a helper box.
   const was = chatState.thread;
-  chatState.thread = { ...th, running_actions: [{ ...th.running_actions[0], done: 2, total: 5, doing: '2 trashed' }] };
+  chatState.thread = { ...th, title: 'Herbert', running_actions: [{ ...th.running_actions[0], done: 2, total: 5, doing: '2 trashed' }] };
   paintTasks();
   chatState.thread = was;
-  assert.match(el('run-actions').innerHTML, /Running your approved action: Trash promo mail/);
+  // Each line says who is doing it: the hub, and the session whose helper
+  // a row is.
+  assert.match(el('run-actions').innerHTML, /The hub is running: Trash promo mail/);
+  assert.match(el('run-tasks').innerHTML, /<span class="verb">Herbert’s shell<\/span>/);
   assert.match(el('run-actions').innerHTML, /2\/5/);
   assert.doesNotMatch(el('run-tasks').innerHTML, /Trash promo mail/);
+  // During a turn the action is a step in the chain: one dot, never two.
+  const ran = chatState.running;
+  chatState.thread = { ...th, status: 'running', title: 'Herbert' };
+  chatState.running = true;
+  paintTasks();
+  chatState.thread = was;
+  chatState.running = ran;
+  assert.equal(el('run-actions').hidden, true);
+  assert.equal(el('run-actions').innerHTML, '');
+  assert.match(actionStepHTML(th.running_actions[0]), /^<div class="chain-row live">The hub is running: Trash promo mail<\/div>$/);
+  assert.doesNotMatch(actionStepHTML(th.running_actions[0]), /dot/);
+  // With the chain shut the step is words on the working line, so the action
+  // is never drawn nowhere; one dot still.
+  paintWorking(true, { ...th, status: 'running', title: 'Diane', turn_tools: 3 });
+  assert.match(el('run-working').innerHTML, /Diane is working[^]* · the hub is running: Trash promo mail<\/span>$/);
+  assert.equal(el('run-working').innerHTML.match(/class="dot/g).length, 1);
   // On the Sessions card each job is a grey "running" cell with its bar,
   // ahead of the cards (2026-11-05, mock B).
   const jobs = jobCells({ running_actions: [{ id: 'act', description: 'Trash promo mail', doing: '280 trashed', done: 280, total: 400 }] });

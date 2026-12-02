@@ -377,13 +377,23 @@ function taskBarHTML(k) {
 // so the work shows while it runs: the dot, its title and age, then its count
 // and newest line. The phone's ActionProgress. Once it has run it leaves no
 // outcome card: a result that needs the owner comes as the session's own card.
+// Each line says who is doing it, so a run, a hub action and a shell row at
+// once are not a puzzle: the hub runs an action, approved or not, and a
+// helper's row wears its session's name ("Herbert's shell"), under that
+// session's working line.
 function actionRunHTML(k) {
   const age = k.started_at ? ' · ' + esc(taskAge(k)) : '';
-  return `<div class="run-action"><div class="working"><span class="dot pulse"></span><span>Running your approved action: ${esc(k.description || 'action')}${age}</span></div>${taskBarHTML(k)}${k.doing ? `<div class="small muted task-doing">${esc(k.doing)}</div>` : ''}</div>`;
+  return `<div class="run-action"><div class="working"><span class="dot pulse"></span><span>The hub is running: ${esc(k.description || 'action')}${age}</span></div>${taskBarHTML(k)}${k.doing ? `<div class="small muted task-doing">${esc(k.doing)}</div>` : ''}</div>`;
 }
-// One helper's row. `o.open`: its log is showing; `o.click`: the head's onclick.
+// The same action as a step in a working turn's chain: no dot of its own.
+function actionStepHTML(k) {
+  const age = k.started_at ? ' · ' + esc(taskAge(k)) : '';
+  return `<div class="chain-row live">The hub is running: ${esc(k.description || 'action')}${age}</div>${taskBarHTML(k)}${k.doing ? `<div class="chain-row">${esc(k.doing)}</div>` : ''}`;
+}
+// One helper's row. `o.open`: its log is showing; `o.click`: the head's
+// onclick; `o.who`: the session whose helper it is, named in the chat.
 function taskRowHTML(k, o = {}) {
-  const head = `<span class="verb">${esc(taskKind(k))}</span><span class="task-d">${esc(k.description || 'helper')}</span>${k.started_at ? `<span class="muted task-age" title="started ${esc(dayWhen(k.started_at))}">${esc(taskAge(k))}</span>` : ''}`;
+  const head = `<span class="verb">${esc((o.who ? o.who + '’s ' : '') + taskKind(k))}</span><span class="task-d">${esc(k.description || 'helper')}</span>${k.started_at ? `<span class="muted task-age" title="started ${esc(dayWhen(k.started_at))}">${esc(taskAge(k))}</span>` : ''}`;
   return `<div class="task-row${o.open ? ' on' : ''}">
     ${o.click ? `<a href="#" class="task-h" onclick="event.preventDefault();${o.click}"><span class="caret">›</span>${head}</a>` : `<div class="task-h">${head}</div>`}
     ${taskBarHTML(k)}
@@ -1099,6 +1109,17 @@ function fitFolds(root) {
     btn.textContent = foldLabel(false, n);
     btn.hidden = false;
   }
+  // A card's clipped detail (detailHTML `clip`): whole when fewer than
+  // CLIP_MIN lines would hide; More stays for a rest either way.
+  for (const el of (root || document).querySelectorAll('.card-clip:not(.open):not([data-fit])')) {
+    if (!el.clientHeight) continue;
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    const n = Math.round((el.scrollHeight - el.clientHeight) / lh);
+    el.dataset.fit = n;
+    const btn = el.nextElementSibling;
+    if (n < CLIP_MIN) el.classList.add('fits');
+    if (btn && btn.classList.contains('fold')) btn.hidden = n < CLIP_MIN && !btn.dataset.rest;
+  }
 }
 // Every paint is fitted once a frame: the chat redraws every 5 s and cards
 // come and go on every page, so one observer watches the whole document
@@ -1208,19 +1229,26 @@ async function tickAsk(id, n, box) {
   }
 }
 // `tick`: an open card's id, so its tick boxes are the owner's to tick (md).
-function detailHTML(detail, key, fold, tick) {
+// `clip`: the card has a spoken line, so what shows under it is at most
+// CLIP_LINES lines, and ONE button opens the whole detail, never a second
+// "Show N more lines" inside the kept part: a long card stays short, so the
+// owner can follow more sessions at once. More shows when lines hide
+// (fitFolds) or there is a rest; the opened whole is never clipped. A closed
+// card's body and an approval's (askBody) keep the long fold.
+const CLIP_LINES = 10, CLIP_MIN = 3;
+function detailHTML(detail, key, fold, tick, clip = !!fold) {
   const [kept, rest] = actedDetail(detail, fold);
-  if (!rest) return askBody(kept, key, tick);
+  if (!clip) return askBody(kept, key, tick);
   const open = cardLongOpen.has(key + ':more');
-  return `<div class="card-kept"${open || !kept ? ' hidden' : ''}>${kept ? askBody(kept, key, tick) : ''}</div><div class="card-rest"${open ? '' : ' hidden'}>${md(detail, { tick })}</div>
-    <button type="button" class="fold small" onclick="toggleCardMore(this,'${escJS(key)}')">${open ? 'Less' : 'More'}</button>`;
+  return `<div class="card-clip${open ? ' open' : ''}"><div class="card-kept"${open || !kept ? ' hidden' : ''}>${md(kept, { tick })}</div><div class="card-rest"${open ? '' : ' hidden'}>${md(detail, { tick })}</div></div>
+    <button type="button" class="fold small"${rest || open ? '' : ' hidden'}${rest ? ' data-rest="1"' : ''} onclick="toggleCardMore(this,'${escJS(key)}')">${open ? 'Less' : 'More'}</button>`;
 }
 function toggleCardMore(btn, key) {
   const open = !cardLongOpen.delete(key + ':more');
   if (open) cardLongOpen.add(key + ':more');
-  const whole = btn.previousElementSibling;
+  const clip = btn.previousElementSibling, [kept, whole] = clip.children;
+  clip.classList.toggle('open', open);
   whole.hidden = !open;
-  const kept = whole.previousElementSibling;
   kept.hidden = open || !kept.firstChild;
   btn.textContent = open ? 'Less' : 'More';
 }
@@ -1526,7 +1554,7 @@ function askHTML(a, opened, armed, cost) {
     mark: answered ? '⏳ ' : paused ? PAUSE_MARK + ' ' : err ? '⚠︎ ' : read ? '🔵 ' : install ? '📲 ' : '🔴 ',
     // No ticking where the link lines were taken out: the hub counts boxes on
     // those lines too, so a tap would tick another line.
-    body: paused && open || err ? '' : detailHTML(text, 'ask:' + a.id, open && askFolds(a), open && !(install && !mac) && a.id), pics: paused && open || err ? '' : pics,
+    body: paused && open || err ? '' : detailHTML(text, 'ask:' + a.id, open && askFolds(a), open && !(install && !mac) && a.id, open && !!a.said), pics: paused && open || err ? '' : pics,
     // After the detail, just above the buttons: the pause bar, or an item's
     // steps (each its own Did it · Skip · Reply, staged on the chat's bar
     // until Send), which are its buttons.

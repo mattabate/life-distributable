@@ -474,6 +474,46 @@ struct FoldedText<Fold: View>: View {
     }
 }
 
+/// A card's detail under its spoken line: `cardClipLines` lines fading out,
+/// whole when fewer than `cardClipMin` would hide. No button of its own: the
+/// card's one More opens it (`over` says there is more). The console's
+/// `.card-clip`.
+let cardClipLines = 10, cardClipMin = 3
+struct ClippedText: View {
+    let text: String
+    let open: Bool
+    @Binding var over: Bool
+    @State private var full: CGFloat? = nil
+
+    private var lineHeight: CGFloat {
+        #if targetEnvironment(macCatalyst)
+        let f = UIFont.systemFont(ofSize: 14 * Zoom.scale)
+        return f.lineHeight + round(f.pointSize * 0.4)
+        #else
+        return UIFont.preferredFont(forTextStyle: .subheadline).lineHeight
+        #endif
+    }
+    private var clamp: CGFloat { lineHeight * CGFloat(cardClipLines) }
+    private func hides(_ h: CGFloat) -> Bool { ((h - clamp) / lineHeight).rounded() >= CGFloat(cardClipMin) }
+    /// Clipped until measured, so a long one never flashes open.
+    private var clipped: Bool { !open && (full.map(hides) ?? true) }
+
+    var body: some View {
+        StyledText(text: text, style: .subheadline, color: .secondary, macSize: 14, reading: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0; over = hides($0) }
+            .frame(maxHeight: clipped ? clamp : nil, alignment: .top)
+            .clipped()
+            .mask {
+                if clipped {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                } else {
+                    Color.black
+                }
+            }
+    }
+}
+
 /// A pipe-table row "| a | b |" (outer pipes optional) → its trimmed cells,
 /// nil when the line has no pipe at all. Splits on pipes outside code spans,
 /// so "`a | b`" is one cell. The console's ui.js mdTableRow is the same rule.

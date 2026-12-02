@@ -1,5 +1,6 @@
 // views/threads.js, the Sessions page's team list: one list with no
-// headings under a "Your team" band, rows in status order, one pill each.
+// headings under a "Your team" band, rows in status order, a pill only for
+// Working and the audio states.
 // The page's fetches and board are stubbed; the fixtures hold no personal
 // data.
 'use strict';
@@ -60,7 +61,7 @@ globalThis.get = async u => {
   throw new Error('unexpected ' + u);
 };
 
-test('one list, no headings: rows in status order, one pill each', async () => {
+test('one list, no headings: rows in status order, Working the only word pill', async () => {
   await drawList('', false);
   const html = el('list').innerHTML;
   assert.match(html, /<div class="side-top">Your team<\/div>/);
@@ -75,15 +76,20 @@ test('one list, no headings: rows in status order, one pill each', async () => {
   const row = name => html.split('class="side-row').find(s => s.includes(`">${name}</a>`));
   assert.equal(row('Dee').match(/class="pill /g).length, 1);
   assert.match(row('Dee'), /<span class="pill running">Working<\/span>/);
-  assert.match(row('Ivy'), /<span class="pill install">Install<\/span>/);
-  assert.doesNotMatch(row('Ivy'), /Working/);
+  // Only Working wears a word: Ivy's install card still ranks her row, and
+  // since she is running she wears Working, never Install.
+  assert.match(row('Ivy'), /<span class="pill running">Working<\/span>/);
+  assert.doesNotMatch(row('Ivy'), /pill install/);
+  assert.doesNotMatch(row('Eve'), /class="pill /);
   assert.match(row('Gus'), /class="side-audio">[^]*speaking/);
   assert.doesNotMatch(row('Gus'), /Your turn<\/span>/);
   // Waiting with nothing else is not a row: Fay is an idle pair, her pill on it.
   assert.ok(!row('Fay'));
   assert.match(html, /<a class="idle-cell" href="#\/sessions\/wait1"><span class="side-name"><strong>Fay<\/strong><span class="side-audio">[^]*Waiting/);
   assert.doesNotMatch(html, /waiting to speak/);
-  assert.match(row('Ada'), /<span class="pill idle">Idle<\/span>[^]*Wire the export/);
+  assert.match(row('Ada'), /Wire the export/);
+  // Ada is the last row, so her slice runs on into the idle pairs: cut there.
+  assert.doesNotMatch(row('Ada').split('class="idle-grid')[0], /class="pill |Idle/);
   // An open rec is a violet line under its person; a closed one is not.
   assert.match(row('Bo'), /class="side-item rec"[^]*Try a/);
   // Its title is text, never markup.
@@ -121,7 +127,7 @@ test('a sub-session counts on its person; old recs by source; each person once',
   const rows = [...html.matchAll(/class="side-row st-(\w+)[^]*?class="side-t[^"]*" href="[^"]*">(\w+)</g)].map(m => [m[2], m[1]]);
   // The sub-session's decision makes the row Your turn, not the rollup's Working.
   assert.deepEqual(rows, [['Hal', 'turn']]);
-  assert.match(html, /<span class="pill needs">Your turn<\/span>/);
+  assert.doesNotMatch(html, /Your turn<\/span>/);
   assert.match(html, /class="side-item rec"[^]*Read the survey/);
   // Hal once: no idle pair for the role's second session.
   assert.equal((html.match(/>Hal</g) || []).length, 1);

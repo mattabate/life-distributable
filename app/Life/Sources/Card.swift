@@ -134,6 +134,9 @@ struct Card: View {
     /// The detail is never folded behind More (an approval: its detail is
     /// what the owner says yes to).
     var unfolded = false
+    /// A spoken line clips the detail to ten lines; an approval's is never
+    /// clipped (the console's askBody), so it turns this off.
+    var clipSpoken = true
     /// The card's own id ("ask:ask-…"): what its More state is kept under.
     var key = ""
     /// The session the card belongs to: Play marks it "speaking" while it plays.
@@ -163,6 +166,10 @@ struct Card: View {
 
     /// Redraws the card when More is tapped; which cards are open is `moreKeys`.
     @State private var moreTick = 0
+    /// The clipped detail hides lines (ClippedText): More is shown for them.
+    @State private var over = false
+    /// The detail under a spoken line is clipped to ten lines (ClippedText).
+    private var clips: Bool { clipSpoken && !said.isEmpty && lines == nil }
     @MainActor private static var moreKeys = Set<String>()
     private var moreKey: String { key.isEmpty ? thread + "\u{1}" + title + "\u{1}" + said : key }
     @ObservedObject private var speaker = Speaker.shared
@@ -200,8 +207,9 @@ struct Card: View {
             let (kept, rest) = Self.acted(whole, fold: lines == nil && !unfolded)
             // Open, More shows the whole detail in its written order. Its
             // state outlives a lazy row (`moreKeys`): a recycled row's
-            // @State starts over.
-            let more = moreTick >= 0 && !rest.isEmpty && Self.moreKeys.contains(moreKey)
+            // @State starts over. A clipped detail opens with no rest too:
+            // More is shown when ClippedText hides lines.
+            let more = moreTick >= 0 && (!rest.isEmpty || clips) && Self.moreKeys.contains(moreKey)
             let detail = more ? whole : kept
             // The title is dropped only for a body that is SHOWN leading with it.
             if titled(over: detail) { StyledText(text: title, style: .body, color: .primary, bold: true, macSize: 18) }
@@ -211,12 +219,26 @@ struct Card: View {
             // The card's pictures are drawn here, outside StyledText, so the
             // lightbox's arrow-key set is theirs.
             if !pictures.isEmpty { FileStrip(files: pictures).environment(\.pictureSet, lightboxSet(pictures.map(\.ref))) }
-            if more {
+            if clips {
+                // Under a spoken line: at most ten lines, and ONE button that
+                // opens the whole detail, never a second "Show N more lines".
+                if !detail.isEmpty { ClippedText(text: detail, open: more, over: $over) }
+                if !rest.isEmpty || over {
+                    Button(more ? "Less" : "More") {
+                        if Self.moreKeys.remove(moreKey) == nil {
+                            if Self.moreKeys.count > 200 { Self.moreKeys.removeAll() }
+                            Self.moreKeys.insert(moreKey)
+                        }
+                        moreTick += 1
+                    }
+                    .font(.zoomed(size: 13, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Self.muted)
+                }
+            } else if more {
                 // All of it was asked for: whole, with no second "Show N more
                 // lines" on top of More (the console's opened detail).
                 StyledText(text: detail, style: .subheadline, color: .secondary, macSize: 14, reading: true)
             } else if !detail.isEmpty { bodyText(detail, reading: true) }
-            if !rest.isEmpty {
+            if !clips, !rest.isEmpty {
                 Button(more ? "Less" : "More") {
                     if Self.moreKeys.remove(moreKey) == nil {
                         if Self.moreKeys.count > 200 { Self.moreKeys.removeAll() }

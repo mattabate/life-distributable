@@ -553,8 +553,9 @@ test('a card under a session\'s own spoken line keeps only what is acted on; the
   assert.deepEqual(actedDetail(d, false), [d, '']);
   const html = detailHTML(d, 'ask:x', true);
   // More opens the whole detail in its written order; shut, only the kept part shows.
-  assert.match(html, /<div class="card-kept">(?:(?!Why this matters)[^])*<\/div><div class="card-rest" hidden>[^]*Why this matters[^]*Open the page[^]*>More<\/button>/);
-  assert.doesNotMatch(detailHTML('1. Only steps', 'ask:y', true), /More/);
+  assert.match(html, /<div class="card-clip"><div class="card-kept">(?:(?!Why this matters)[^])*<\/div><div class="card-rest" hidden>[^]*Why this matters[^]*Open the page[^]*data-rest="1"[^>]*>More<\/button>/);
+  // Nothing left out: More waits hidden until the clip finds three hidden lines.
+  assert.match(detailHTML('1. Only steps', 'ask:y', true), /class="fold small" hidden onclick/);
   // A label stays with its box whether plain, bold or a heading; a step's
   // indented paragraph stays with the step.
   assert.equal(actedDetail('Background.\n\n**Draft:**\n\n```\nHi\n```', true)[0], '**Draft:**\n\n```\nHi\n```');
@@ -569,7 +570,7 @@ test('a card under a session\'s own spoken line keeps only what is acted on; the
   const prose = 'The body of the email, as it will be sent.';
   const own = 'Hey Sam, it\'s your chief of staff. The page is ready and wants one click from you before Friday, then I finish the rest.';
   const doCard = { ...ask, kind: 'physical', verb: 'do', title: 'Save the page', said: own, detail: prose + '\n\n1. Send it' };
-  const more = />More<\/button>/;
+  const more = /data-rest="1"[^>]*>More<\/button>/;
   assert.match(askHTML(doCard), more);
   assert.match(askHTML({ ...doCard, kind: 'read', verb: 'read' }), more);
   // The hub's own line over a card raised with no --say is its title said
@@ -607,18 +608,23 @@ test('a card under a session\'s own spoken line keeps only what is acted on; the
   // All prose: the kept part is empty and hidden, More alone; open, the whole
   // detail shows and the kept part is hidden; the click swaps them.
   assert.match(detailHTML(prose, 'ask:p', true), /<div class="card-kept" hidden><\/div><div class="card-rest" hidden>/);
-  const keptEl = { hidden: false, firstChild: {} }, whole = { hidden: true, previousElementSibling: keptEl };
-  const btn = { previousElementSibling: whole, textContent: 'More' };
+  const keptEl = { hidden: false, firstChild: {} }, whole = { hidden: true };
+  const on = new Set(), clipEl = { children: [keptEl, whole], classList: { toggle: (c, v) => v ? on.add(c) : on.delete(c) } };
+  const btn = { previousElementSibling: clipEl, textContent: 'More' };
   toggleCardMore(btn, 'ask:x');
-  assert.deepEqual([keptEl.hidden, whole.hidden, btn.textContent], [true, false, 'Less']);
-  assert.match(detailHTML(d, 'ask:x', true), /<div class="card-kept" hidden>[^]*<div class="card-rest">[^]*>Less<\/button>/);
+  assert.deepEqual([keptEl.hidden, whole.hidden, btn.textContent, on.has('open')], [true, false, 'Less', true]);
+  assert.match(detailHTML(d, 'ask:x', true), /<div class="card-clip open"><div class="card-kept" hidden>[^]*<div class="card-rest">[^]*>Less<\/button>/);
   toggleCardMore(btn, 'ask:x');
-  assert.deepEqual([keptEl.hidden, whole.hidden, btn.textContent], [false, true, 'More']);
-  // A long kept part keeps its own Show more; the opened whole has none.
+  assert.deepEqual([keptEl.hidden, whole.hidden, btn.textContent, on.has('open')], [false, true, 'More', false]);
+  // A long kept part is clipped to ten lines under the one More, never its
+  // own Show N more lines.
   const long = Array.from({ length: 60 }, (_, i) => `${i + 1}. Step ${i + 1}`).join('\n');
   const lh = detailHTML('Why.\n\n' + long, 'ask:l', true);
-  assert.match(lh, /<div class="card-kept"><div class="ask-long/);
-  assert.doesNotMatch(lh.split('<div class="card-rest"')[1], /ask-long/);
+  assert.match(lh, /^<div class="card-clip"><div class="card-kept">/);
+  assert.doesNotMatch(lh, /ask-long|Show \d+ more/);
+  assert.equal(CLIP_LINES, 10);
+  // No spoken line (or a closed card): the old long fold, no clip.
+  assert.doesNotMatch(detailHTML(long, 'ask:n', '', false), /card-clip/);
 });
 
 // The desktop app's install cell (2026-09-30: "an install cell with the

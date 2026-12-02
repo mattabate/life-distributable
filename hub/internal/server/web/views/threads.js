@@ -178,7 +178,7 @@ async function drawList(activeID, reuse) {
       active: t.id === activeID,
       first: b.first[t.id] || '',
       status: st === 'speak' || st === 'wait' ? at : st,
-      pill: st === 'speak' || st === 'wait' ? audioSlotHTML(b, t) : SIDE_PILL[st] ? `<span class="pill ${SIDE_PILL[st][0]}">${SIDE_PILL[st][1]}</span>` : '',
+      pill: st === 'speak' || st === 'wait' ? audioSlotHTML(b, t) : st === 'work' || t.status === 'running' ? `<span class="pill ${SIDE_PILL.work[0]}">${SIDE_PILL.work[1]}</span>` : '',
       items: drawn.map(sideItemHTML).join('') + more + sideTodosHTML(t, href) + sideRecsHTML(recsBy[who(t.id)], href),
     });
   };
@@ -298,7 +298,10 @@ const SIDE_ROWS = 2;
 // A row's status: its rank on the list, and its pill's class and word.
 // (STATUS_PILL is the rec card's, in ui.js.)
 const SIDE_TIER = { install: 0, turn: 1, read: 2, work: 3, recs: 4, todo: 5 };
-const SIDE_PILL = { install: ['install', 'Install'], turn: ['needs', 'Your turn'], read: ['read', 'To read'], work: ['running', 'Working'], todo: ['idle', 'Idle'], recs: ['idle', 'Idle'] };
+// Only Working wears a word: Install, Your turn, To read and Idle are already
+// said by the cards under the name, and the side line keeps the status
+// colour. A running row with an install card wears Working too.
+const SIDE_PILL = { work: ['running', 'Working'] };
 
 // One person on the list: three columns, the name, the role and the status
 // pill, then its lines; the side line is the status colour, the open row
@@ -1187,9 +1190,9 @@ async function refreshThread(id, first) {
     <div class="msgs${full && !upcoming ? ' history' : ''}" id="msgs">
       ${groups.map(([k, h]) => `<!--k:${esc(k)}-->${h}`).join('')}
       <div class="working small muted" id="run-working" hidden></div>
-      <div class="small muted" id="run-actions" hidden></div>
       <div class="tasks small" id="run-tasks" hidden></div>
       <div class="chain small" id="run-chain" hidden></div>
+      <div class="small muted" id="run-actions" hidden></div>
     </div>
     <div class="composer-wrap"><div id="chat-soon"></div>${aboutTagHTML(chatState.about)}${composerHTML('chat', chatComposerSpec(running))}</div>`;
   chatState.drawn = new Map(groups);
@@ -1571,8 +1574,12 @@ function paintWorking(running, t) {
   el.hidden = !running && !since;
   if (el.hidden) return;
   const dot = '<span class="dot pulse"></span> ';
-  if (since) el.innerHTML = `${dot}sending · ${sinceHTML(since)}${running ? ' · ' + esc(t && t.turn_tools ? 'working' : 'starting') : ''}`;
-  else if (!(t && t.turn_tools) && chatState.liveSince) el.innerHTML = `${dot}starting · ${sinceHTML(startingSince(t))}`;
+  // What the hub runs for the turn is a step in the opened chain (paintChain);
+  // with the chain shut it is words on this line, so it is never drawn nowhere.
+  const ch = chatState.chain, shut = !(running && ch.open && chainLive(ch));
+  const hub = shut ? ((t && t.running_actions) || []).map(k => ' · the hub is running: ' + esc(k.description || 'action')).join('') : '';
+  if (since) el.innerHTML = `${dot}sending · ${sinceHTML(since)}${running ? ' · ' + esc(t && t.turn_tools ? 'working' : 'starting') : ''}${hub}`;
+  else if (!(t && t.turn_tools) && chatState.liveSince) el.innerHTML = `${dot}starting · ${sinceHTML(startingSince(t))}${hub}`;
   else {
     // The count is the way into the tool chain (paintChain), and the
     // helpers the turn has running ride on the line, opened or not.
@@ -1582,7 +1589,7 @@ function paintWorking(running, t) {
     const words = [n ? `${n} step${n === 1 ? '' : 's'}` : '', helpersWords(helpers)].filter(Boolean).join(' · ');
     const link = words ? `<a href="#" class="chain-link${c.open ? ' on' : ''}" onclick="event.preventDefault();toggleChain()">${esc(words)}</a>` : '';
     const who = t && t.title ? esc(t.title) + ' is working' : 'working';
-    el.innerHTML = dot + '<span>' + [who, link, esc(turnFacts(t, false))].filter(Boolean).join(' · ') + '</span>';
+    el.innerHTML = dot + '<span>' + [who, link, esc(turnFacts(t, false))].filter(Boolean).join(' · ') + hub + '</span>';
   }
 }
 
@@ -1637,8 +1644,11 @@ function paintChain() {
   if (!el) return;
   const c = chatState.chain, t = chatState.thread;
   el.hidden = !(chatState.running && c.open && chainLive(c));
+  // What the hub runs for the turn is one more step in here, not a second dot
+  // under the line.
   if (!el.hidden) el.innerHTML = chainHTML(toolChain(c.evs, t && t.turn_tasks), c.all, (t && t.turn_tools) || 0,
-    { name: t && t.title, me: c.me, subs: c.subs, tasks: (t && t.turn_tasks) || [] });
+    { name: t && t.title, me: c.me, subs: c.subs, tasks: (t && t.turn_tasks) || [] })
+    + ((t && t.running_actions) || []).map(actionStepHTML).join('');
 }
 // THE HELPERS UNDER THE WORKING LINE (ui.js taskRowHTML), open or not: each
 // row opens its log — a shell's newest lines (/tasks/{task}/output), an Agent
@@ -1658,13 +1668,16 @@ function paintTasks() {
   const el = document.getElementById('run-tasks'), t = chatState.thread;
   if (!el) return;
   if (taskState.id !== chatState.id) Object.assign(taskState, { id: chatState.id, open: {}, logs: {} });
-  // An approved action the hub runs is its own working line (ui.js
-  // actionRunHTML), turn or not; the turn's helpers are the boxes under it.
-  const acts = (t && t.running_actions) || [], tasks = (t && t.turn_tasks) || [];
+  // An action the hub runs with no turn at work is the one working line
+  // (ui.js actionRunHTML); during a turn it is a step in the chain
+  // (paintChain), so one dot blinks, never two. The turn's helpers are the
+  // boxes under the session's own line, each wearing the session's name.
+  const acts = chatState.running || sendingSince() ? [] : (t && t.running_actions) || [], tasks = (t && t.turn_tasks) || [];
   const ra = document.getElementById('run-actions');
   if (ra) { ra.hidden = !acts.length; ra.innerHTML = acts.map(actionRunHTML).join(''); }
+  paintChain();
   el.hidden = !tasks.length;
-  el.innerHTML = tasks.map(k => taskRowHTML(k, { open: taskState.open[k.id], click: `toggleTask('${escJS(k.id)}')`,
+  el.innerHTML = tasks.map(k => taskRowHTML(k, { who: (t && t.title) || '', open: taskState.open[k.id], click: `toggleTask('${escJS(k.id)}')`,
     log: taskState.open[k.id] ? taskLogHTML(k) : '' })).join('');
 }
 function toggleTask(id) {
