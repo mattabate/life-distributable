@@ -630,6 +630,10 @@ a.chain-w:hover, a.chain-w.on { color: var(--accent); }
 .ask-long { max-height: 30lh; overflow: hidden;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2lh), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 2lh), transparent); }
 .ask-long.open, .ask-long.fits { max-height: none; -webkit-mask-image: none; mask-image: none; }
+/* Under a spoken line, at most ten lines, More opens the rest (ui.js detailHTML `clip`). */
+.card-clip { max-height: 10lh; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2lh), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 2lh), transparent); }
+.card-clip.open, .card-clip.fits { max-height: none; -webkit-mask-image: none; mask-image: none; }
 /* The head line: the mark and the card's word (READ · DO · DECIDE) in its
    tint, Play at the far end (2026-09-24: one glyph per row). */
 .ask .card-h { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 13px; line-height: 1.2; }

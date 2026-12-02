@@ -98,15 +98,6 @@ enum SideStatus: Int, Comparable {
         }
         #endif
     }
-    /// The idle pill's ink: grey, never the side line's lighter grey.
-    var ink: Color {
-        guard self == .todo || self == .recs else { return color }
-        #if targetEnvironment(macCatalyst)
-        return Web.muted
-        #else
-        return .secondary
-        #endif
-    }
 }
 
 /// The status pill on the right of a row: the live audio one (speaking,
@@ -117,6 +108,9 @@ struct SideStatusPill: View {
     static let width: CGFloat = 76
     let status: SideStatus
     var pills: [Pill] = []
+    /// The session is running a turn: Working shows even when an install
+    /// card ranks the row higher.
+    var running = false
     private var audio: [Pill] { pills.map { $0.tone == "waiting" ? Pill(word: SideStatus.wait.word, tone: $0.tone) : $0 } }
     var body: some View {
         switch status {
@@ -124,8 +118,13 @@ struct SideStatusPill: View {
             if let p = audio.first(where: { $0.tone == "speaking" }) ?? audio.first(where: { $0.tone == "waiting" }) {
                 PillChip(pill: p, width: Self.width).fixedSize()
             }
+        // Only Working wears a word: Install, Your turn, To read and Idle are
+        // already said by the cards under the name, and the side line keeps
+        // the status colour (the console's SIDE_PILL).
+        case _ where status == .work || running:
+            Chip(SideStatus.work.word, lead: nil, tint: SideStatus.work.color, fill: 0.14).wide(Self.width).fixedSize()
         default:
-            Chip(status.word, lead: nil, tint: status.ink, fill: 0.14).wide(Self.width).fixedSize()
+            EmptyView()
         }
     }
 }
@@ -547,7 +546,7 @@ struct ThreadRow: View {
                         .truncationMode(.tail).layoutPriority(-1)
                 }
                 Spacer(minLength: 6)
-                SideStatusPill(status: status, pills: pills)
+                SideStatusPill(status: status, pills: pills, running: t.status == "running")
             }
             if t.status != "running", t.last_message_kind == "error", let m = summaryLine(t.last_message) {
                 Text(md("Error: \(m)")).font(.zoomed(size: 13.5)).foregroundStyle(Web.red).lineLimit(2).padding(.top, 4)
@@ -604,7 +603,7 @@ struct ThreadRow: View {
                     Text(role).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1)
                 }
                 Spacer(minLength: 4)
-                SideStatusPill(status: status, pills: pills)
+                SideStatusPill(status: status, pills: pills, running: t.status == "running")
             }
             ForEach(Self.folded(cells)) { c in MiniCard(c: c) { open(c.id) } }
             if !cells.isEmpty, more > 0 {
@@ -757,6 +756,9 @@ struct ActionProgress: View {
 
 struct TaskRow<Log: View>: View {
     let k: TurnTask
+    /// The session whose helper it is, named in the chat ("Herbert's
+    /// shell", the console's taskRowHTML `who`).
+    var who: String = ""
     var open: Bool = false
     var tap: (() -> Void)? = nil
     @ViewBuilder var log: () -> Log
@@ -773,7 +775,7 @@ struct TaskRow<Log: View>: View {
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(muted)
                         .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
                 }
-                Text(taskKind(k).uppercased()).font(.system(size: size - 3, weight: .bold)).foregroundStyle(accent)
+                Text(((who.isEmpty ? "" : who + "\u{2019}s ") + taskKind(k)).uppercased()).font(.system(size: size - 3, weight: .bold)).foregroundStyle(accent)
                 Text(k.description ?? "helper").font(.system(size: size, weight: .medium)).lineLimit(open ? nil : 1)
                 Spacer(minLength: 4)
                 TimelineView(.periodic(from: .now, by: 30)) { ctx in
