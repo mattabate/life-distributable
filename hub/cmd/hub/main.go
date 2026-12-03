@@ -4,7 +4,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -567,7 +566,7 @@ func main() {
 		// poll and a minutes-long land; a body's own deadline is
 		// server.timeBody.
 		IdleTimeout: 2 * time.Minute,
-		TLSConfig:   &tls.Config{MinVersion: tls.VersionTLS12},
+		TLSConfig:   hubTLS(),
 	}
 	log.Printf("hub listening on https://%s (projects: %d, jobs: %d)", cfg.ListenAddr, len(cfg.AllProjects()), len(sch.Table().Jobs))
 	// Graceful stop: launchd's kickstart -k / bootout sends SIGTERM. In-flight
