@@ -110,11 +110,11 @@ struct ThreadsView: View {
         let ids = Set(live.map(\.id))
         let all = live + store.team.filter { person($0) && !nested($0) && !ids.contains($0.id) }
         let by = recsBy, k = known
-        var cands: [(i: Int, t: Thread, s: SideStatus?, base: SideStatus?, own: Int, recs: [Rec])] = []
+        var cands: [(i: Int, t: Thread, s: SideStatus?, base: SideStatus?, own: Double, recs: [Rec])] = []
         for (i, t) in all.enumerated() {
             let rs = by[who(t.id, k)] ?? []
             let base = SideStatus.base(t, board: turn, recs: rs.count)
-            cands.append((i, t, SideStatus.of(t, board: turn, recs: rs.count), base, base?.rawValue ?? 99, rs))
+            cands.append((i, t, SideStatus.of(t, board: turn, recs: rs.count), base, base?.pick ?? 99, rs))
         }
         cands.sort { $0.own != $1.own ? $0.own < $1.own : $0.i < $1.i }
         // Each person once: their highest-status session by its own status,

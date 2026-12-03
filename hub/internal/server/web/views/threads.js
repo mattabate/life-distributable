@@ -212,8 +212,8 @@ async function drawList(activeID, reuse) {
   // chat head's: each row the name, the role in its own left-aligned column
   // and one status pill on the right, a side line in the pill's colour. A
   // person's row is their highest-status session, and the rows run by the
-  // pill each wears, in this order: install, your turn, to read, working,
-  // idle with only recs, idle with to-dos, then the plain idle pairs. An
+  // pill each wears, in this order: install, your turn, to read, idle with
+  // only recs, working, idle with to-dos, then the plain idle pairs. An
   // install card makes the row Install; any other card but a read is Your turn as the
   // person's own status, ahead of a running turn (the hub files that one
   // under Working), though the row then wears Working. The cards are the
@@ -264,7 +264,7 @@ async function drawList(activeID, reuse) {
   const liveIDs = new Set(live.map(t => t.id));
   const ranked = live.concat(people.filter(t => !liveIDs.has(t.id))).map((t, i) => {
     const base = statusOf(t), st = pillOf(t, base), at = st === 'speak' || st === 'wait' ? base : st;
-    return { t, i, st, at, own: base ? SIDE_TIER[base] : 99, tier: at ? SIDE_TIER[at] : 99 };
+    return { t, i, st, at, own: base ? SIDE_PICK[base] : 99, tier: at ? SIDE_TIER[at] : 99 };
   });
   // Each person once: their highest-status session by its own status (a
   // running one with a decision beats an idle one with a card to read), the
@@ -296,8 +296,12 @@ const sectionOf = (b, t) => (b.section || {})[t.id] || (t.status === 'running' ?
 const SIDE_ROWS = 2;
 
 // A row's status: its rank on the list, and its pill's class and word.
-// (STATUS_PILL is the rec card's, in ui.js.)
-const SIDE_TIER = { install: 0, turn: 1, read: 2, work: 3, recs: 4, todo: 5 };
+// (STATUS_PILL is the rec card's, in ui.js.) A person with only recs sits
+// under the reads, over Working.
+const SIDE_TIER = { install: 0, turn: 1, read: 2, recs: 3, work: 4, todo: 5 };
+// Which of a person's sessions is their row: the recs are the person's, so
+// every idle session of theirs wears them, and a running one must still win.
+const SIDE_PICK = { ...SIDE_TIER, recs: 4.5 };
 // Only Working wears a word: Install, Your turn, To read and Idle are already
 // said by the cards under the name, and the side line keeps the status
 // colour. A running row with an install card wears Working too.

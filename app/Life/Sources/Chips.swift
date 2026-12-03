@@ -1,4 +1,4 @@
-// The small pills, badges and helpers every row uses: Chip, ChipRow,
+// The small pills, badges and helpers every row uses: Chip,
 // StatusChip, LiveDot, RowAccent, shortAgo, summaryLine. Moved verbatim out
 // of ThreadsView.swift.
 import SwiftUI
@@ -80,12 +80,6 @@ struct RowAccent: ViewModifier {
 }
 extension View {
     func rowAccent(_ color: Color, fill: Double = 0) -> some View { modifier(RowAccent(color: color, fill: fill)) }
-}
-
-/// One-line row of small capsules (goal, schedule, kind).
-struct ChipRow<Content: View>: View {
-    @ViewBuilder let content: Content
-    var body: some View { HStack(spacing: 6) { content }.lineLimit(1) }
 }
 
 /// Every read-only capsule and badge in the app: the text, a tint (nil = grey

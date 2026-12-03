@@ -109,6 +109,9 @@ Window: `{key, label, note, utilization (percent), resets_at, starts_at, spent_u
    against the tick is "35% of the budget, 65% of the week". Dollars and the measured delta
    no longer print under the bar; they stay in the JSON for the chat facts.
 `available=false` + `error` when the Keychain/token/endpoint is unreachable — app shows the reason.
+With no Keychain or credentials file the token is `CLAUDE_CODE_OAUTH_TOKEN` from the hub's environment (a daemon-mode hub).
+While usage cannot be read (an API login aside), new sessions start one rung below where they would have, and
+`next_reason` says so; the 10-minute `quota` tick returns the error, so it is in the hub's log and on the `quota` row of `/status`'s clock (`last_error`).
 `plan` (the Configuration page's "Powered by" block): `{name, via, usd?, period?, charged_on?, month_usd, brand:{mark, color, ink, logo?}}`
 — `name` `Claude`, `via` `Claude Code`, `month_usd` list-price $ of every transcript since the 1st
 (local time), `brand` the provider's tile (internal/brand). `usd`/`period`/`charged_on` are the

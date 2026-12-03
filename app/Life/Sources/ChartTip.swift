@@ -274,19 +274,8 @@ func tipSigned(_ v: Double) -> String {
     return (x < 0 ? "−" : "+") + num(abs(x))
 }
 
-func tipCount(_ v: Double) -> String { num(v) }
-
 /// A fraction as a whole percent, `Math.round` first: 0.125 → "13%".
 func tipPct(_ v: Double) -> String { "\(Int(jsRound(v * 100)))%" }
-
-/// A change as a share of what it changed from — the trailing note on a "what
-/// moved" row, the console's `pctDelta`: "+4.2%" under 10%, "+12%" at or over.
-/// Nil when there is nothing to divide by, because "+$40 (+∞%)" is not a fact
-/// about the day.
-func tipPctOf(_ delta: Double, _ base: Double) -> String? {
-    let s = pctDelta(delta, base)
-    return s.isEmpty ? nil : s
-}
 
 /// The console's `tipDelta` (plot.js): the sign, then the formatter on the
 /// size — "+$1,234", "−$31", "−$0.40".

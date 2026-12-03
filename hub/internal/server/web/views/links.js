@@ -185,7 +185,7 @@ function linkComposerSpec(name) {
     barHTML: () => `<button class="sm" onclick="document.getElementById('link-pic-file').click()">Picture</button>
       <input type="file" id="link-pic-file" accept="image/*" multiple hidden onchange="linkPick(this)">`,
     extra: () => linkState.picks.length || linkState.picking,
-    check: p => p.refs.length ? 'Pictures go through Picture.' : p.text.length > 4000 ? 'Too long: 4000 characters at most.'
+    check: p => p.refs.length ? 'Add pictures with the Picture button.' : p.text.length > 4000 ? 'Too long: 4000 characters at most.'
       : linkState.picking ? 'Still making the pictures ready, a moment.' : '',
     send: async p => {
       const picks = linkState.picks.slice(), last = linkState.msgs.length ? linkState.msgs[linkState.msgs.length - 1].id : 0;

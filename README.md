@@ -161,9 +161,13 @@ Your data lives on the hub. It listens only on your private
 
 - **Nothing public.** No open ports, no public URL. Your phone reaches the
   hub through Tailscale.
-- **Outbound, only four places:** Anthropic (your Claude sessions), Apple
-  (push notifications), your own backup bucket, and an optional weekly
-  heartbeat to the project's [PostHog](https://posthog.com) analytics.
+- **The hub's own outbound traffic goes to four places:** Anthropic (your
+  Claude sessions), Apple (push notifications), your own backup bucket, and
+  an optional weekly heartbeat to the project's
+  [PostHog](https://posthog.com) analytics. Sessions can also reach the web
+  themselves (WebFetch, WebSearch and code they run), with no card first.
+  So an instruction hidden in a page or an email could get a session to
+  send your data out.
 - **The heartbeat is off unless you say yes.** The agent asks once at
   setup, and the answer defaults to no. If you say yes, once a week it
   posts one event to `https://us.i.posthog.com/capture/` with a random
@@ -180,7 +184,8 @@ Your data lives on the hub. It listens only on your private
   only you hold. With sessions run as a separate user (SETUP.md, optional),
   a session can't approve its own card; without it a session runs as your
   account and could reach the code's hash, so the gate is a rule it follows,
-  not a wall. Either way, a session lands commits on your local main and
+  not a wall. Linux has no separate user yet, so on a Linux hub the gate is
+  always a rule, never a wall. Either way, a session lands commits on your local main and
   builds the app without asking, and a hub change is rebuilt and restarted
   as your account, so code a session lands runs with your rights: the
   separate user guards the card, not landed code. Landed commits stay on
@@ -207,8 +212,10 @@ No. The agent runs every command. You click, copy and paste where it tells you.
 **Is my data sent anywhere?**
 Your Claude sessions go to Anthropic, like any Claude Code session. Push
 notifications go through Apple. Backups go to your own Backblaze bucket,
-encrypted first. Nothing else, unless you opt in to the counts-only heartbeat
-(to PostHog).
+encrypted first. That is all the hub itself sends, unless you opt in to the
+counts-only heartbeat (to PostHog). Sessions can also reach the web on their
+own (WebFetch, WebSearch, code they run) without asking, so a page or email
+with a hidden instruction could lead one to send data out.
 
 **Can I skip the iPhone app?**
 Yes. Pick web only and skip the Apple Developer membership. The console
@@ -216,7 +223,8 @@ works in any browser on your Tailscale network, phone included.
 
 **Does it run on Windows?**
 The hub needs a Mac or Linux machine. Once it runs, the web console works from any device on
-your Tailscale network.
+your Tailscale network. On Linux every session runs as you, so the approval
+gate is a rule the agent follows, not a wall.
 
 **Can the agent spend my money or email people on its own?**
 No. Those actions are gated. It proposes, you approve with your decider code.

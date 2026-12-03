@@ -337,9 +337,10 @@ func (m *Manager) routeThreads(status string, n int) []Thread {
 	return out
 }
 
-// routeBlock: what the router reads about one session: its name, its job if
+// routeBlock: what the router reads about one session: its name, its lane if
 // it has a role, and the last few messages (longer for a role, whose chat is
-// its history).
+// its history). Not the role's whole brief: the lane says what reaches it,
+// and every brief on every routed message was tens of KB.
 func (m *Manager) routeBlock(t Thread, kind string, short bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s\n", t.ID)
@@ -353,7 +354,7 @@ func (m *Manager) routeBlock(t Thread, kind string, short bool) string {
 		if short {
 			fmt.Fprintf(&b, "ROLE %s, %s: %s\n", name, p.Who, p.Lane)
 		} else {
-			fmt.Fprintf(&b, "ROLE %s, %s. Job: %s\nLane: %s\n", name, p.Who, p.Brief, p.Lane)
+			fmt.Fprintf(&b, "ROLE %s, %s.\nLane: %s\n", name, p.Who, p.Lane)
 		}
 	case "live":
 		fmt.Fprintf(&b, "LIVE SESSION (%s): %s\n", map[string]string{"running": "working now", "needs_you": "waiting on the owner"}[t.Status], t.Title)

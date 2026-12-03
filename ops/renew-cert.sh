@@ -2,6 +2,9 @@
 # Re-mint the Tailscale HTTPS cert into ops/secrets and restart the hub.
 set -euo pipefail
 cd "$(dirname "$0")"
+# launchd runs with a minimal PATH; the restart below builds the hub, so
+# Homebrew's go must be found (life-distributable#307).
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 # A failed renewal reaches the owner as an ask on the "hub" thread, the way
 # backup.sh's does: it used to leave one line in logs/renew-cert.log and
 # nothing else until TLS broke (life-distributable#64). The hub's daily cert
@@ -27,5 +30,6 @@ echo "$(date -Iseconds) renewing cert for $HOST"
 chmod 600 "secrets/$HOST.key"
 # hub.sh restart, not a bare kickstart: it waits for approved actions still
 # running (a kickstart kills them mid-run and they come back "uncertain")
-# (#220).
-./hub.sh restart || true
+# (#220). A failed restart fails the job: the ERR trap logs it and raises
+# the ask, since the hub would keep serving the old cert from memory (#307).
+./hub.sh restart

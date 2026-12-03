@@ -1752,3 +1752,16 @@ func TestRelayTodoFilesOnTheReceiversList(t *testing.T) {
 		t.Fatal("a to-do was filed for no session")
 	}
 }
+
+// A waiting item in the turn's block is one line, its note cut: every
+// waiting item rides every turn.
+func TestWaitingTodoIsOneShortLine(t *testing.T) {
+	note := "the import\nfrom the bank " + strings.Repeat("ж", 400)
+	got := todoLines([]Todo{{ID: 7, Text: "Check the import.", State: "waiting", Note: note}})
+	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "WAITING on the import from the bank") {
+		t.Fatalf("not one line: %q", got)
+	}
+	if n := strings.Count(got, "ж"); n != waitNoteMax-len("the import from the bank ") {
+		t.Fatalf("note kept %d of 400 runes: %q", n, got)
+	}
+}

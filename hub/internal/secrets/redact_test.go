@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+// The phone takes the decider code in any case (normalizeDecider uppercases),
+// so a lowercase paste is the code all the same. Lowercase is held to a
+// digit: without one the shape fits ordinary words.
+func TestDeciderCodeAnyCase(t *testing.T) {
+	g := []string{"7k2mq", "x9ptb", "4hn0c", "rw8ez"}
+	for _, code := range []string{strings.Join(g, "-"), strings.Join(g, "–"), "7K2mq-x9PTB-4hn0c-RW8EZ"} {
+		got := Redact("my code is " + code + " now")
+		if got != "my code is [redacted decider code] now" {
+			t.Fatalf("%q: %q", code, got)
+		}
+	}
+	for _, s := range []string{"ready-check-start-wheat", "phase-three-agent-steps"} {
+		if Redact(s) != s || HasShape(s) {
+			t.Fatalf("ordinary words redacted: %q", s)
+		}
+	}
+}
+
 // The fixtures are fake and joined at run time, so no line here has a
 // credential's shape for a secret scanner to flag.
 func TestRedact(t *testing.T) {

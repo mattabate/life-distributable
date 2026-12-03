@@ -85,8 +85,7 @@ const CAL_LANES = [
   { key: 'recs', label: 'Recs', color: '#8e24aa' },
 ];
 const CAL_LANE_BY_KEY = Object.fromEntries(CAL_LANES.map(l => [l.key, l]));
-const CAL_MINE = CAL_LANE_BY_KEY.mine, CAL_HOMEWORK = CAL_LANE_BY_KEY.homework, CAL_SCHEDULED = CAL_LANE_BY_KEY.scheduled,
-  CAL_AGENTS = CAL_LANE_BY_KEY.agents, CAL_RECS = CAL_LANE_BY_KEY.recs;
+const CAL_AGENTS = CAL_LANE_BY_KEY.agents;
 // Two shades of the one purple, because a rec has a LIFE and he wants to see
 // both ends of it (2026-09-09: "it'd be cool to see when recommendations
 // are accepted versus when they are created. Both those should go on the

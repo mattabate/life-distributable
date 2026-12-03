@@ -87,7 +87,9 @@ codesign --verify --deep --strict "$APP"
 # The app is open: never quit it under the owner. Stage the build; --force is
 # quit-and-replace, for when the running build itself is broken.
 UPD="$HOME/Library/Application Support/life-mac"
-if [ "${1:-}" != "--force" ] && pgrep -f "^$MAC_APP/Contents/MacOS/life" >/dev/null; then
+# pgrep reads a regex: escape the path so ( [ + . in it match themselves.
+MAC_APP_RE=$(printf '%s' "$MAC_APP" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+if [ "${1:-}" != "--force" ] && pgrep -f "^$MAC_APP_RE/Contents/MacOS/life" >/dev/null; then
   mkdir -p "$UPD/next"
   rm -rf "$UPD/next/life.app"
   ditto "$APP" "$UPD/next/life.app"

@@ -28,7 +28,9 @@ mkdir -p "$DIR"
 echo $$ > "$PIDF"
 trap 'rm -f "$PIDF"' EXIT
 log() { echo "$(date '+%F %T') $*" >> "$DIR/swap.log"; }
-running() { pgrep -f "^$APP/Contents/MacOS/life" >/dev/null; }
+# pgrep reads a regex: escape the path so ( [ + . in it match themselves.
+APP_RE=$(printf '%s' "$APP" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+running() { pgrep -f "^$APP_RE/Contents/MacOS/life" >/dev/null; }
 stamp() { stat -f %m "$NEXT/Contents/Info.plist" 2>/dev/null || echo 0; }
 PREPPED=""
 while [ -d "$NEXT" ]; do

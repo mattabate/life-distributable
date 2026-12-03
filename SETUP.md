@@ -427,8 +427,12 @@ console (in a browser on any of their devices, the phone included). Follow
 steps 0 to 10 with these changes:
 
 1. **Step 0:** the apps answer is `web`; skip the Apple Developer row.
-   Skip steps 1, 7 and 8, the console's mic (step 5.9) and the separate
-   user (macOS only for now).
+   Skip steps 1, 7 and 8 and the console's mic (step 5.9).
+   **A Linux hub has no separate user,** so tell the owner this plainly:
+   every session runs as them. A session can read `ops/secrets/` (the hub
+   token) and the decider hash, and can write the checkout and the
+   database. The approval gate is a rule the model follows, not a wall.
+   `ops/hub.sh status` says so too (`gate: advisory`).
 2. **Step 2, the tools** (in place of Homebrew, FileVault and the Energy
    settings): you run `sudo apt install golang-go tmux restic sqlite3 jq gh nodejs make git`;
    the owner types their password. A Go older than the one `hub/go.mod`
@@ -520,6 +524,10 @@ own user. Root only loads them.
 What it costs: a daemon has no login session, so
 
 - Claude signs in from a token file, not the Keychain;
+- the hub reads plan usage with that token too; if it cannot, new sessions
+  start one model down the ladder for as long as it cannot (a token from
+  `claude setup-token` may never be allowed to), and the Spend page says
+  why;
 - the mic and spoken lines (the `ear` agent) work only while the owner is
   signed in;
 - a desktop build installs but does not open; it is there at the next

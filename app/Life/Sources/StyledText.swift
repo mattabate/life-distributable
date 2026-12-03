@@ -631,13 +631,24 @@ struct TickRow: View {
             .buttonStyle(.plain)
             .disabled(hook == nil)
             VStack(alignment: .leading, spacing: 2) {
-                SelectableText(attributed: on ? struck : words, tint: tint, chat: chat)
-                    .opacity(on ? 0.45 : 1)
+                SelectableText(attributed: on ? Self.greyed(struck) : words, tint: tint, chat: chat)
                 if let failed { Text(failed).font(.caption).foregroundStyle(.red) }
             }
         }
         .padding(.leading, tick.indent < 2 ? 0 : 19 + CGFloat((tick.indent - 2) / 2) * 14)
         .onChange(of: tick.on) { mine = nil }
+    }
+
+    /// A ticked line's words in a fixed grey, not dimmed by opacity: .45 fell
+    /// under 4.5:1 contrast, and .secondaryLabel is translucent too (#313).
+    /// The console's heading pair, 7:1 or better.
+    static func greyed(_ s: NSAttributedString) -> NSAttributedString {
+        let m = NSMutableAttributedString(attributedString: s)
+        let grey = UIColor { $0.userInterfaceStyle == .dark
+            ? UIColor(red: 0xB4 / 255, green: 0xBA / 255, blue: 0xC6 / 255, alpha: 1)
+            : UIColor(red: 0x4B / 255, green: 0x51 / 255, blue: 0x60 / 255, alpha: 1) }
+        m.addAttribute(.foregroundColor, value: grey, range: NSRange(location: 0, length: m.length))
+        return m
     }
 }
 

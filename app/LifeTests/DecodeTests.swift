@@ -265,7 +265,12 @@ final class DecodeTests: XCTestCase {
         XCTAssertEqual(SideStatus.of(try person("worker", "running"), board: b, recs: 0), .work)
         XCTAssertEqual(SideStatus.of(try person("quiet", "idle"), board: b, recs: 2), .recs)
         XCTAssertNil(SideStatus.of(try person("quiet", "idle"), board: b, recs: 0))
-        XCTAssertEqual([SideStatus.todo, .work, .recs, .turn, .install, .read].sorted(), [.install, .turn, .read, .work, .recs, .todo])
+        // Recs sit under the reads, over Working.
+        XCTAssertEqual([SideStatus.todo, .work, .recs, .turn, .install, .read].sorted(), [.install, .turn, .read, .recs, .work, .todo])
+        // But a person's running session is their row over an idle one
+        // wearing their recs.
+        XCTAssertLessThan(SideStatus.work.pick, SideStatus.recs.pick)
+        XCTAssertLessThan(SideStatus.recs.pick, SideStatus.todo.pick)
         XCTAssertEqual(SideStatus.wait.word, "Waiting")
         XCTAssertEqual(SideStatus.recs.word, "Idle")
     }

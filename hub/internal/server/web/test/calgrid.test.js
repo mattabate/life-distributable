@@ -26,6 +26,7 @@ globalThis.localStorage = { store: {}, getItem(k) { return this.store[k] ?? null
 load('composer.js');
 load('views/calendar.js');
 load('views/calgrid.js');
+const { mine: CAL_MINE, homework: CAL_HOMEWORK, scheduled: CAL_SCHEDULED, recs: CAL_RECS } = CAL_LANE_BY_KEY;
 
 // Read before any test mutates calState: the page opens with every lane on.
 // There is no "show closed" any more — a closed row always shows

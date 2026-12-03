@@ -87,11 +87,14 @@ final class ShareViewController: UIViewController {
     /// `loadFileRepresentation` hands over a temp URL that dies with the
     /// handler, so the copy happens inside it.
     private func file(_ p: NSItemProvider, type: String) async -> (String, Data)? {
-        await withCheckedContinuation { cont in
+        // The name is read here: the provider is not Sendable, so the
+        // handler must not capture it.
+        let suggested = p.suggestedName
+        return await withCheckedContinuation { cont in
             p.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
                 guard let url, let d = try? Data(contentsOf: url), !d.isEmpty else { cont.resume(returning: nil); return }
                 var name = url.lastPathComponent
-                if name.isEmpty || !name.contains(".") { name = (p.suggestedName ?? "shared") + "." + (UTType(type)?.preferredFilenameExtension ?? "bin") }
+                if name.isEmpty || !name.contains(".") { name = (suggested ?? "shared") + "." + (UTType(type)?.preferredFilenameExtension ?? "bin") }
                 cont.resume(returning: (name, d))
             }
         }

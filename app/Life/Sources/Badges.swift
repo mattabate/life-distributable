@@ -6,24 +6,6 @@ import UserNotifications
 /// list's "Your turn · N" header, the number on the tab bar and the console
 /// all print that one answer, so no two surfaces can disagree on the count.
 
-/// The console's red oval (`.badge` in web/app.css), for the places iOS draws
-/// no badge of its own — a row inside More. Zero draws nothing, so it can sit
-/// in every row unconditionally.
-struct CountOval: View {
-    let n: Int
-    init(_ n: Int) { self.n = n }
-    var body: some View {
-        if n > 0 {
-            Text("\(n)")
-                .font(.caption2.weight(.bold)).monospacedDigit()
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(.red, in: Capsule())
-                .accessibilityLabel("\(n) waiting")
-        }
-    }
-}
-
 /// What each tab wants the owner to look at, as one number per tab — the
 /// console's red ovals, on the phone (tab bar and More menu). The "your turn"
 /// oval hangs off SESSIONS. Both surfaces do this.

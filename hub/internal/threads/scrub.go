@@ -10,7 +10,7 @@ import (
 
 // scrubKey: bump the suffix when secrets.Redact learns a shape, and the next
 // start scrubs the stored rows for it once.
-const scrubKey = "secrets_scrubbed:1"
+const scrubKey = "secrets_scrubbed:2" // 2: the decider code, in any case (GLOB is case-sensitive, so the SQL takes both)
 
 // scrubStoredSecrets runs secrets.Redact once over the chat already stored:
 // the keys pasted or printed before the hub redacted on the way in. The SQL
@@ -21,7 +21,7 @@ func (m *Manager) scrubStoredSecrets() {
 	if m.db.Setting(scrubKey) != "" {
 		return
 	}
-	const maybe = ` GLOB '*github_pat_*' OR %[1]s GLOB '*gh[pousr]_[A-Za-z0-9][A-Za-z0-9]*' OR %[1]s GLOB '*sk-[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]*' OR %[1]s GLOB '*AIza*' OR %[1]s GLOB '*ya29.*' OR %[1]s GLOB '*1//0*' OR %[1]s GLOB '*GOCSPX-*' OR %[1]s GLOB '*AKIA*' OR %[1]s GLOB '*ASIA*' OR %[1]s GLOB '*xox[baprs]-*' OR %[1]s GLOB '*tskey-*' OR %[1]s GLOB '*K00*' OR %[1]s GLOB '*s1.*' OR %[1]s GLOB '*PRIVATE KEY-----*' OR %[1]s GLOB '*://*:*@*'`
+	const maybe = ` GLOB '*github_pat_*' OR %[1]s GLOB '*gh[pousr]_[A-Za-z0-9][A-Za-z0-9]*' OR %[1]s GLOB '*sk-[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]*' OR %[1]s GLOB '*AIza*' OR %[1]s GLOB '*ya29.*' OR %[1]s GLOB '*1//0*' OR %[1]s GLOB '*GOCSPX-*' OR %[1]s GLOB '*AKIA*' OR %[1]s GLOB '*ASIA*' OR %[1]s GLOB '*xox[baprs]-*' OR %[1]s GLOB '*tskey-*' OR %[1]s GLOB '*K00*' OR %[1]s GLOB '*s1.*' OR %[1]s GLOB '*PRIVATE KEY-----*' OR %[1]s GLOB '*://*:*@*' OR %[1]s GLOB '*[0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z]?[0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z]?[0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z]?[0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z]*'`
 	n := 0
 	for _, t := range []struct{ table, col string }{
 		{"thread_messages", "text"}, {"thread_events", "body"}, {"thread_events", "title"}, {"thread_events", "summary"}, {"prompts", "text"},
