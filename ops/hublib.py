@@ -70,7 +70,13 @@ def token():
 
 
 def tls():
-    """A verifying TLS context (the ts.net certificate chains to a public CA)."""
+    """A verifying TLS context (the ts.net certificate chains to a public CA).
+    The hub speaks TLS 1.3 only (hub/cmd/hub/tls.go); an old Python linked to
+    an SSL library without it would fail every call with a bare handshake
+    error, so say what to do instead."""
+    if not ssl.HAS_TLSv1_3:
+        raise SystemExit("hublib: this python3 (%s) has no TLS 1.3, which the hub requires; "
+                         "put a newer python3 first on PATH (brew install python)" % ssl.OPENSSL_VERSION)
     return ssl.create_default_context()
 
 
