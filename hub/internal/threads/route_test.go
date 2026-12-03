@@ -59,6 +59,21 @@ func TestAMessageNoRoleClaimsGoesToTheChiefOfStaff(t *testing.T) {
 	}
 }
 
+// The router reads each role's lane, never its whole brief: every brief on
+// every routed message was tens of KB.
+func TestTheRouterReadsTheLaneNotTheBrief(t *testing.T) {
+	m, _, _ := setup(t)
+	m.StartTeam()
+	th, _ := m.Get(StepThread)
+	p, _ := m.persona(PersonaStaff)
+	for _, short := range []bool{false, true} {
+		b := m.routeBlock(th, "persona", short)
+		if !strings.Contains(b, p.Lane) || strings.Contains(b, p.Brief) {
+			t.Fatalf("short=%v: the router reads the lane, not the brief:\n%s", short, b)
+		}
+	}
+}
+
 // A role the chief of staff adds is a role at once: listed, routable, with
 // its own session, and its words can be rewritten without losing the old.
 func TestNewPersona(t *testing.T) {

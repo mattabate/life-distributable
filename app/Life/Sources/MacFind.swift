@@ -212,13 +212,14 @@ import UIKit
     }
 
     /// The page redraws on its poll; while the bar is open the matches are
-    /// read again every second and a half, holding the current one.
+    /// read again every second and a half, holding the current one, but not
+    /// while the app is behind other windows, where nobody sees the boxes.
     private func startTick() {
         tick?.invalidate()
         tick = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in
             Task { @MainActor in
                 let f = MacFind.shared
-                if f.shown { f.observed = []; f.search(keep: true) }
+                if f.shown, UIApplication.shared.applicationState == .active { f.observed = []; f.search(keep: true) }
             }
         }
     }

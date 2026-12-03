@@ -210,7 +210,13 @@ func (m *Manager) todosByThread() map[string][]Todo {
 	return out
 }
 
-// todoLines renders a list for the session that owns it.
+// waitNoteMax: a waiting item's note in the turn's block is cut here.
+const waitNoteMax = 200
+
+// todoLines renders a list for the session that owns it. A waiting item is
+// one line, its note cut at waitNoteMax: every waiting item rides every turn,
+// and a long note on each adds up; the whole note stays on the row (GET
+// /threads/{id}/todos).
 func todoLines(list []Todo) string {
 	var b strings.Builder
 	for _, t := range list {
@@ -223,7 +229,11 @@ func todoLines(list []Todo) string {
 			b.WriteString(" (from " + by + ")")
 		}
 		if t.State == "waiting" {
-			b.WriteString(" (WAITING on " + t.Note + ")")
+			note := strings.Join(strings.Fields(t.Note), " ")
+			if r := []rune(note); len(r) > waitNoteMax {
+				note = string(r[:waitNoteMax]) + "..."
+			}
+			b.WriteString(" (WAITING on " + note + ")")
 		}
 		b.WriteString("\n")
 	}

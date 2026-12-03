@@ -23,7 +23,9 @@ staged() { defaults read "$NEXT/Contents/Info.plist" CFBundleVersion 2>/dev/null
 # The installed bundle (app-identity.sh: LIFE_MAC_APP, else
 # /Applications/life.app); ops/mac-swap.sh is handed the same path.
 MAC_APP="$LIFE_MAC_APP"
-running() { pgrep -f "^$MAC_APP/Contents/MacOS/life" >/dev/null; }
+# pgrep reads a regex: escape the path so ( [ + . in it match themselves.
+MAC_APP_RE=$(printf '%s' "$MAC_APP" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+running() { pgrep -f "^$MAC_APP_RE/Contents/MacOS/life" >/dev/null; }
 swap_alive() { [ -f "$UPD/swap.pid" ] && kill -0 "$(cat "$UPD/swap.pid")" 2>/dev/null; }
 
 if [ "$(staged)" -lt "$N" ]; then
@@ -48,7 +50,7 @@ swap_alive || { nohup bash "$ROOT/ops/mac-swap.sh" "$MAC_APP" >/dev/null 2>&1 & 
 # quit, so "is life.app running" read yes again before this loop looked, and
 # 15 s later the fallback quit the NEW app with nothing to reopen it. Only
 # that pid is ever waited on or stopped.
-OLD=$(pgrep -f "^$MAC_APP/Contents/MacOS/life" | head -1 || true)
+OLD=$(pgrep -f "^$MAC_APP_RE/Contents/MacOS/life" | head -1 || true)
 gone() { ! kill -0 "$OLD" 2>/dev/null; }
 touch "$UPD/relaunch" "$UPD/apply"
 echo "▶ build $(staged) staged; asked the open app (pid $OLD) to quit and come back on it"

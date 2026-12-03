@@ -716,22 +716,6 @@ struct Ask: Codable, Identifiable, Hashable {
     /// its own (verb "paused"). Optional — absent on every other card.
     var resumes_at: Date?
 
-    /// More than the card's three-line preview can show.
-    /// True when the detail just restates the title (prefix match on the
-    /// first line, ignoring case and trailing punctuation).
-    var detailEchoesTitle: Bool {
-        func norm(_ s: String) -> String {
-            s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                .trimmingCharacters(in: CharacterSet(charactersIn: ".…!?:;"))
-        }
-        let head = norm(detailWithoutLinks.components(separatedBy: "\n").first ?? "")
-        let t = norm(title)
-        guard !head.isEmpty, !t.isEmpty else { return false }
-        return head == t || head.hasPrefix(t) || t.hasPrefix(head)
-    }
-
-    var detailIsLong: Bool { detail.count > 160 || detail.filter { $0 == "\n" }.count >= 3 }
-
     /// Where the card stands, the hub's (store.AskStanding): `open`
     /// = the owner's move; `closed` = finished; neither = answered, waiting on
     /// its session. `folded` = drawn as one grey line where the card was:

@@ -232,12 +232,13 @@ final class LightboxView: UIView, UIGestureRecognizerDelegate {
         percent.widthAnchor.constraint(equalToConstant: 52).isActive = true
         for (title, act) in [("−", #selector(zoomOut)), ("", nil), ("+", #selector(zoomIn)), ("Fit", #selector(zoomFit)), ("Actual size", #selector(zoomActual))] as [(String, Selector?)] {
             guard let act else { bar.addArrangedSubview(percent); continue }
-            let b = UIButton(type: .custom)
-            b.setTitle(title, for: .normal)
-            b.titleLabel?.font = .systemFont(ofSize: title.count == 1 ? 18 : 13, weight: .medium)
-            b.setTitleColor(.white, for: .normal)
-            b.setTitleColor(UIColor(white: 1, alpha: 0.5), for: .highlighted)
-            b.contentEdgeInsets = UIEdgeInsets(top: 4, left: 10, bottom: 4, right: 10)
+            let font = UIFont.systemFont(ofSize: title.count == 1 ? 18 : 13, weight: .medium)
+            var c = UIButton.Configuration.plain()
+            c.title = title
+            c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = font; return a }
+            c.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10)
+            let b = UIButton(configuration: c)
+            b.configurationUpdateHandler = { b in b.configuration?.baseForegroundColor = b.isHighlighted ? UIColor(white: 1, alpha: 0.5) : .white }
             b.addTarget(self, action: act, for: .touchUpInside)
             bar.addArrangedSubview(b)
         }

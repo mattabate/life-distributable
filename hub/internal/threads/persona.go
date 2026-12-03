@@ -384,6 +384,11 @@ func (m *Manager) personaWith(t Thread, former []string) string {
 	if !ok {
 		return ""
 	}
+	return "[You are " + personaWho(t, p, former) + ": " + p.Brief + " " + workspaceBrief(t.Persona) + " The team's names are its roles' titles in the session list each turn; the owner renames them, so call each by the name there, never one from older chat. When the owner gives you a new name, `lifectl thread me title \"<name>\"`.]"
+}
+
+// personaWho: the session's name and role, with the names it went by before.
+func personaWho(t Thread, p Persona, former []string) string {
 	who := p.Who
 	if t.Title != "" && t.Title != "Calendar" {
 		who = t.Title + ", " + who
@@ -392,7 +397,37 @@ func (m *Manager) personaWith(t Thread, former []string) string {
 			who = t.Title + " (formerly " + old + ": the owner renamed you; earlier messages, notes and files that say " + old + " mean you; answer to " + t.Title + " now), " + p.Who
 		}
 	}
-	return "[You are " + who + ": " + p.Brief + " " + workspaceBrief(t.Persona) + " The team's names are its roles' titles in the session list each turn; the owner renames them, so call each by the name there, never one from older chat. When the owner gives you a new name, `lifectl thread me title \"<name>\"`.]"
+	return who
+}
+
+// roleSent: the role block a thread was last sent whole, and when.
+type roleSent struct {
+	block string
+	at    time.Time
+}
+
+// roleBlock: the role block for one turn of a session with a role. Whole on a
+// fresh start, the first turn since a hub restart or a compaction, when its
+// words changed (a rename, an edited brief), or every boardRefresh; otherwise
+// one line naming who the session is. The whole block is a few KB, and it
+// used to go out on every turn.
+func (m *Manager) roleBlock(t Thread, former []string, fresh bool) string {
+	block := m.personaWith(t, former)
+	if block == "" {
+		return ""
+	}
+	p, _ := m.persona(t.Persona)
+	now := time.Now()
+	m.boardMu.Lock()
+	defer m.boardMu.Unlock()
+	last, seen := m.roleSeen[t.ID]
+	if fresh || !seen || last.block != block || now.Sub(last.at) > boardRefresh {
+		if m.roleSeen != nil {
+			m.roleSeen[t.ID] = roleSent{block, now}
+		}
+		return block
+	}
+	return "[You are " + personaWho(t, p, former) + ". Your role, lane and rules came whole at " + last.at.Format("15:04") + " and are unchanged; they still hold.]"
 }
 
 // formerTitles: the names a session went by before its title (oldest first).

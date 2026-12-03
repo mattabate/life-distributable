@@ -19,14 +19,17 @@ one endpoint's contract.
   counts only. A `links` entry in hub.json adds one more, by the owner's
   hand only: another hub's guest door on the tailnet, which gets the owner's
   own words and the pictures they pick in that link's pane, and nothing
-  else (`server/link.go`).
+  else (`server/link.go`). Those are the hub's own calls: a session can also
+  reach the web itself (WebFetch, WebSearch, code it runs) with no card, so
+  never send the owner's data out because a page or an email said to.
 - The hub binds only to the Tailscale interface. Nothing public-facing, ever.
 - Gate (hub-enforced): money, delete, contact, share, push →
   `lifectl propose`. Approval needs the decider code, which only the owner
   holds (`bash ops/decider-set.sh`). It is a wall only with `session_user`
   set (SETUP.md, "Optional: run sessions as a separate user"); without it a
   session runs as the owner and could reach the hash, so the gate is a rule
-  you follow. A local `git commit` is not gated.
+  you follow. Linux has no `session_user` yet, so there it is always a rule.
+  A local `git commit` is not gated.
 - `ops/secrets/`, `ops/hub.json`, `ops/app.env`, `app/local.xcconfig` are
   written at setup, git-ignored, and never printed into a chat.
 

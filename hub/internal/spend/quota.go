@@ -133,6 +133,15 @@ type Quota struct {
 	Plan *Plan `json:"plan,omitempty"`
 }
 
+// Err: why the plan windows could not be read, nil when they were or when
+// there are none to read (an API login).
+func (q Quota) Err() error {
+	if q.Error == "" {
+		return nil
+	}
+	return errors.New("plan usage: " + q.Error)
+}
+
 // Plan is the provider block on Configuration: the subscription's name, what
 // runs on it, its price when the hub knows it, and this month's list-price
 // spend. One block per provider, so a second provider is a second Plan.
@@ -165,20 +174,39 @@ type TokenSource func(ctx context.Context) (string, error)
 // KeychainToken reads Claude Code's OAuth token. On a Mac it is the login
 // Keychain item; on Linux Claude Code keeps the same JSON in
 // ~/.claude/.credentials.json (mode 0600, under $CLAUDE_CONFIG_DIR when set),
-// and a Mac whose Keychain read fails falls back to that file too. The token
+// and a Mac whose Keychain read fails falls back to that file too. Where
+// neither can be read, the CLAUDE_CODE_OAUTH_TOKEN the hub was started with
+// is the last try: a daemon-mode hub has no login Keychain and holds only
+// that (ops/hub.sh daemon, #308). If that token may not read the usage
+// endpoint, the fetch says so and the ladder runs blind (Picker). The token
 // is only returned, never logged or put in an error.
 func KeychainToken(ctx context.Context) (string, error) {
 	if runtime.GOOS != "darwin" {
-		return fileToken(credentialsFile())
+		tok, err := fileToken(credentialsFile())
+		return envTokenOr(tok, err)
 	}
 	out, err := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", keychainItem, "-w").Output()
 	if err != nil {
-		if tok, ferr := fileToken(credentialsFile()); ferr == nil {
+		tok, ferr := fileToken(credentialsFile())
+		if ferr == nil {
 			return tok, nil
 		}
-		return "", fmt.Errorf("keychain %q: %w", keychainItem, err)
+		return envTokenOr("", fmt.Errorf("keychain %q: %w", keychainItem, err))
 	}
 	return oauthToken(out, "Keychain item")
+}
+
+// envTokenOr: tok, err as they are unless the read failed for want of a
+// login (not an API login, which is an answer) and CLAUDE_CODE_OAUTH_TOKEN
+// is set, which is then the token.
+func envTokenOr(tok string, err error) (string, error) {
+	if err == nil || errors.Is(err, ErrAPILogin) {
+		return tok, err
+	}
+	if env := strings.TrimSpace(os.Getenv("CLAUDE_CODE_OAUTH_TOKEN")); env != "" {
+		return env, nil
+	}
+	return tok, err
 }
 
 // credentialsFile is where Claude Code keeps its login outside a Keychain.

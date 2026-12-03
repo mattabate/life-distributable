@@ -622,7 +622,6 @@ test('a card under a session\'s own spoken line keeps only what is acted on; the
   const lh = detailHTML('Why.\n\n' + long, 'ask:l', true);
   assert.match(lh, /^<div class="card-clip"><div class="card-kept">/);
   assert.doesNotMatch(lh, /ask-long|Show \d+ more/);
-  assert.equal(CLIP_LINES, 10);
   // No spoken line (or a closed card): the old long fold, no clip.
   assert.doesNotMatch(detailHTML(long, 'ask:n', '', false), /card-clip/);
 });
@@ -645,17 +644,6 @@ test('askHTML: a Mac install card has an Install button on the mac lane, no link
   assert.equal(askInstallTarget({ ...mac, target: undefined }), 'mac');
   assert.equal(askInstallTarget({ title: 'Install app build 1512 (tap the link)' }), 'phone');
   assert.equal(askInstallTarget({ title: 'Install build 1512: the Mac bar' }), 'phone');
-});
-
-test('forYouPill: blue "to read" only when every item is a read', () => {
-  assert.equal(forYouPill(0, 0), '');
-  assert.equal(forYouPill(2, 2), '<span class="pill read">2 to read</span>');
-  assert.equal(forYouPill(2, 1), '<span class="pill needs">2 for you</span>');
-  assert.equal(forYouPill(1, 0), '<span class="pill needs">1 for you</span>');
-  // Teal only when every card is an app build; one real ask beside it is red.
-  assert.equal(forYouPill(1, 0, 1), '<span class="pill install">1 to install</span>');
-  assert.equal(forYouPill(2, 0, 1), '<span class="pill needs">2 for you</span>');
-  assert.equal(forYouPill(1, 1, 1), '<span class="pill read">1 to read</span>');
 });
 
 test('askHTML: answered keeps its buttons with ⏳; closed loses them', () => {
@@ -861,11 +849,6 @@ test('taskRowHTML: a helper\'s kind, name, age, newest line and bar', () => {
   assert.match(html, /task-doing">posted a\/b</);
   assert.match(html, /onclick="event.preventDefault\(\);toggleTask\('b1'\)"/);
   assert.doesNotMatch(taskRowHTML({ type: 'local_agent', description: 'x' }), /tbar|task-doing|<a /);
-});
-
-test('select renders the current option selected', () => {
-  assert.equal(select('k', 'Kind', ['a', 'b'], 'b'),
-    '<label class="field" style="flex:1;min-width:150px"><span>Kind</span><select id="k">\n    <option value="a">a</option><option value="b" selected>b</option></select></label>');
 });
 
 // ---- views/sources.js: a row is a door, the page behind it says everything ----

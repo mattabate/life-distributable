@@ -33,14 +33,6 @@ enum MacApp {
         (NSClassFromString("NSApplication") as? NSObject.Type)?.value(forKey: "sharedApplication") as? NSObject
     }
 
-    /// This app is the one in front, taking the keys: AppKit's own word
-    /// (`NSApplication.isActive`), beside UIKit's `applicationState`.
-    /// Unknown = yes.
-    @MainActor static var isFront: Bool {
-        guard let app = shared, app.responds(to: NSSelectorFromString("isActive")) else { return true }
-        return (app.value(forKey: "isActive") as? Bool) ?? true
-    }
-
     /// No Dock tile, no menu bar, no stolen focus: a screenshot copy runs
     /// beside the installed app without appearing next to it. Otherwise
     /// several shot runs put several "life" icons on the Dock at once, and

@@ -1,5 +1,5 @@
 // Session list rows: ThreadRow (one session, its open cards as cells),
-// SessionCell/MiniCard (the console's `.ask.mini`), CostLabel and the status
+// SessionCell/MiniCard (the console's `.ask.mini`) and the status
 // colour they share. Moved verbatim out of ThreadsView.swift (Phase 3,
 // 2026-08-26); ScheduledRow was deleted 2026-08-29 with the "Checking in
 // later" section it drew, AllThreadsView (every session as a searchable
@@ -17,7 +17,7 @@ import SwiftUI
 
 /// A row's status on the Sessions list, one list with no headings: the
 /// console's `statusOf`. The highest a person has, and the rows run in this
-/// order: install, your turn, to read, working, idle with only recs, idle
+/// order: install, your turn, to read, idle with only recs, working, idle
 /// with to-dos. nil = a plain idle pair at the foot. An install card makes
 /// the row Install; any other card of the owner's but a read is Your turn as
 /// the person's own status, ahead of a running turn, though the row then
@@ -26,8 +26,13 @@ import SwiftUI
 /// and edge colour, so a card never jumps up the list while it is read
 /// aloud. An install card is the top stack and Working never covers it.
 enum SideStatus: Int, Comparable {
-    case speak, wait, install, turn, read, work, recs, todo
+    // A person with only recs sits under the reads, over Working.
+    case speak, wait, install, turn, read, recs, work, todo
     static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    /// Which of a person's sessions is their row: the recs are the person's,
+    /// so every idle session of theirs wears them, and a running one must
+    /// still win (the console's `SIDE_PICK`).
+    var pick: Double { self == .recs ? Double(Self.work.rawValue) + 0.5 : Double(rawValue) }
 
     /// The pill, one per person, never stacked: the card being said, else a
     /// running turn wears Working over anything but an install (the
@@ -809,24 +814,6 @@ struct TaskRow<Log: View>: View {
 
 extension TaskRow where Log == EmptyView {
     init(k: TurnTask) { self.init(k: k, log: { EmptyView() }) }
-}
-
-/// What a chat has cost, in dollars, on a session row — "$12.40". The owner
-/// 2026-08-25, after seeing token counts here: "I don't really care about the
-/// total number of tokens. I care about the total cost." Tokens stay inside a
-/// session (per reply, and the breakdown in Session settings). Live: the hub
-/// prices the turn in flight as it streams, so this climbs while a session
-/// works. Draws nothing when the hub has no figure at all — a chat that has
-/// genuinely spent nothing still shows "$0.00", which is a fact, not a gap.
-struct CostLabel: View {
-    let value: Double?
-    init(_ value: Double?) { self.value = value }
-    var body: some View {
-        if let value {
-            Text(usd(value))
-                .font(.caption2).foregroundStyle(.tertiary).monospacedDigit().layoutPriority(1)
-        }
-    }
 }
 
 /// The clock chip on a session row: its cadence, and — when the hub knows one

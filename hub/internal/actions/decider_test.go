@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"life/hub/internal/secrets"
 )
 
 func TestDeciderIsUnarmedUntilASecretIsSet(t *testing.T) {
@@ -129,5 +131,28 @@ func TestNewSecretIsTypeableAndUnguessable(t *testing.T) {
 	}
 	if err := NewDecider(filepath.Join(t.TempDir(), "h")).Arm("short"); err == nil {
 		t.Fatal("a short secret must be refused")
+	}
+}
+
+// A decider code pasted into a chat is redacted before it is stored or sent
+// to a session (#313): secrets.Redact knows NewSecret's shape, so the two
+// cannot drift apart.
+func TestDeciderCodeIsRedacted(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		code, err := NewSecret()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range []string{code, strings.ReplaceAll(code, "-", "–")} {
+			got := secrets.Redact("my code is " + s + ", what is wrong?")
+			if strings.Contains(got, s) || !strings.Contains(got, "[redacted decider code]") {
+				t.Fatalf("Redact left %q: %q", s, got)
+			}
+		}
+	}
+	for _, s := range []string{"ready-check-start-where", "rk-2-4"} {
+		if secrets.Redact(s) != s {
+			t.Fatalf("Redact changed ordinary text %q", s)
+		}
 	}
 }

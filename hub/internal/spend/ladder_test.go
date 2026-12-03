@@ -53,7 +53,7 @@ func jsonNum(f float64) string { b, _ := json.Marshal(f); return string(b) }
 // from there, and a model off the ladder is used as given.
 func TestPickFromAndPolicy(t *testing.T) {
 	ctx := context.Background()
-	p := pickerWith("")
+	p := pickerWith("{}")
 	if got := p.PickFrom(ctx, "claude-opus-5-5"); got != "claude-opus-5-5" {
 		t.Fatalf("from opus: %s", got)
 	}
@@ -119,9 +119,9 @@ func TestPickerLadder(t *testing.T) {
 	now := time.Date(2026, 8, 22, 0, 0, 0, 0, time.UTC)
 	later := now.Add(time.Hour).Format(time.RFC3339)
 	ctx := context.Background()
-	// Usage endpoint down → top rung.
-	if got := pickerWith("").pick(ctx, now); got != "claude-fable-5-1" {
-		t.Fatalf("no quota: %s", got)
+	// Usage endpoint up with nothing full → top rung.
+	if got := pickerWith("{}").pick(ctx, now); got != "claude-fable-5-1" {
+		t.Fatalf("empty reading: %s", got)
 	}
 	// Fable bucket full → opus.
 	p := pickerWith(`{"five_hour":{"utilization":40,"resets_at":"` + later + `"},"seven_day_fable":{"utilization":100,"resets_at":"` + later + `"}}`)

@@ -2,6 +2,7 @@ package spend
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -330,6 +331,9 @@ func (p *Picker) ExplainFrom(ctx context.Context, now time.Time, start string) (
 			reasons = append(reasons, why)
 		}
 	}
+	if err := p.blind(ctx); err != nil {
+		reasons = append(reasons, "plan usage cannot be read ("+err.Error()+"), so new sessions start one rung down")
+	}
 	us := p.usages()
 	if p.Q != nil {
 		if raw, err := p.Q.raw(ctx); err == nil {
@@ -381,6 +385,21 @@ func humanUntil(d time.Duration) string {
 	return fmt.Sprintf("in %dd", int(d.Hours()/24))
 }
 
+// blind: why plan usage cannot be read, nil when it can or when there is no
+// plan to read (an API login, or no fetcher). With no reading no rung closes
+// on its thresholds, so unattended work would run the top rung until a run
+// hit a real limit (#308); while blind, a pick starts one rung below where it
+// would have.
+func (p *Picker) blind(ctx context.Context) error {
+	if p.Q == nil {
+		return nil
+	}
+	if _, err := p.Q.raw(ctx); err != nil && !errors.Is(err, ErrAPILogin) {
+		return err
+	}
+	return nil
+}
+
 func (p *Picker) pick(ctx context.Context, now time.Time) string {
 	return p.pickFrom(ctx, now, 0)
 }
@@ -399,6 +418,9 @@ func (p *Picker) pickFrom(ctx context.Context, now time.Time, from int) string {
 	}
 	if c := p.CapIndex(); from < c {
 		from = c // the owner's cap: nothing starts above it
+	}
+	if p.blind(ctx) != nil && from < len(p.Ladder)-1 {
+		from++
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

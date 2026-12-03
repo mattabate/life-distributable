@@ -249,8 +249,10 @@ func main() {
 	ck.Every("quota", 10*time.Minute, true, func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		quota.Quota(ctx, nil, time.Now()) // nil usage: we only store the percentages
-		return nil
+		// nil usage: we only store the percentages. A failed read is the
+		// tick's error, so a hub that cannot read plan usage shows in
+		// the log and on /status's clock instead of only as blank meters (#308).
+		return quota.Quota(ctx, nil, time.Now()).Err()
 	})
 	thr.Model = pickFrom
 	thr.Policy = policy

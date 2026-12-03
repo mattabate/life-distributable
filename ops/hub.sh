@@ -38,7 +38,12 @@ dpath() { echo "$DAEMONS/$1.$ME.plist"; }                 # $1 = agent label
 is_daemon() { [[ $OS == Darwin && -f $(dpath com.life.hub) ]]; }
 # The hub's own process (the daemon's bash execs it, so its argv is this).
 # Empty, never a failure, when it is down (set -e would end the caller).
-hub_pid() { pgrep -U "$UID_" -f "^$ROOT/ops/bin/hub -config $ROOT/ops/hub.json" | head -1 || true; }
+# pgrep reads a regex, so the path is escaped first: a checkout under
+# "C++ (copy) [1]" must still match its own hub (life-distributable#313).
+hub_pid() {
+  local r; r=$(printf '%s' "$ROOT" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+  pgrep -U "$UID_" -f "^$r/ops/bin/hub -config $r/ops/hub.json" | head -1 || true
+}
 # cfg <key>: one hub.json value (plutil on a Mac, jq on Linux); fails when unset.
 cfg() {
   if [[ $OS == Darwin ]]; then plutil -extract "$1" raw -o - hub.json
@@ -344,7 +349,11 @@ case "${1:-}" in
            if is_daemon; then restart_daemon
            elif [[ $OS == Darwin ]]; then launchctl kickstart -k "gui/$UID_/com.life.hub"
            else sd restart life-hub.service; fi
-           sleep 1; "$SELF" status ;;
+           # A start can take seconds (a once-only scrub of stored chat), and
+           # status's healthz probe is restart's exit code (renew-cert.sh
+           # fails on it), so give the new hub up to 30 s to answer first.
+           for _ in $(seq 1 30); do sleep 1; curl -fsS --max-time 3 "https://$HOST/healthz" >/dev/null 2>&1 && break; done
+           "$SELF" status ;;
   # A daemon is unloaded only by root: `hub.sh agent` brings back the agent.
   stop)    if is_daemon; then sudo launchctl bootout "system/com.life.hub.$ME"
            elif [[ $OS == Darwin ]]; then launchctl bootout "gui/$UID_/com.life.hub"
@@ -356,6 +365,8 @@ case "${1:-}" in
                 echo "pid = $(sd show -p MainPID --value life-hub.service)"; fi
            su_=$(cfg session_user 2>/dev/null || true)
            if [[ -n $su_ ]]; then echo "sessions run as: $su_"; else echo "sessions run as: $(id -un) (the owner: the gate is a rule, not a wall)"; fi
+           # Linux has no separate session user yet, so the gate is never a wall there (#311).
+           [[ $OS == Darwin ]] || echo "gate: advisory (no separate user on Linux)"
            curl -fsS --max-time 3 "https://$HOST/healthz" && echo ;;
   logs)    tail -f logs/hub.log ;;
   # A session user has only its own token (LIFE_SESSION_TOKEN): the console

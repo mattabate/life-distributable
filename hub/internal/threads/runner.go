@@ -595,10 +595,13 @@ const (
 
 // pasteText: q.text, or for a paste its ends and the saved file's path.
 // The stored message stays whole; a save that fails sends the text whole.
+// A door's request is never a paste (#309): the header would call it the
+// owner's message, and a cut could drop the hub's rules after the fence
+// (doorFrame). The door's own cap bounds its length.
 func (m *Manager) pasteText(t Thread, q queuedMsg) string {
 	text := q.text
 	lines := strings.Split(text, "\n")
-	if m.SavePaste == nil || q.kind == "checkin" || (len(lines) < pasteLines && len(text) < pasteBytes) {
+	if m.SavePaste == nil || q.kind == "checkin" || strings.HasPrefix(q.author, "door:") || (len(lines) < pasteLines && len(text) < pasteBytes) {
 		return text
 	}
 	at := q.ts
@@ -785,11 +788,13 @@ func (m *Manager) prompt(t Thread, qs []queuedMsg, midTurn, fresh bool) (string,
 		peers = m.boardBlocks(t.ID, fresh)
 		peers += m.todoBlock(t.ID)
 	}
-	// A session with a role reads its brief every turn, after the board and
-	// before the message (persona.go).
+	// A session with a role reads its brief after the board and before the
+	// message: whole when it may have lost it, else one line (roleBlock).
 	role := ""
 	if !midTurn && t.Persona != "" {
-		role = m.personaWith(t, m.formerTitles(t.ID)) + "\n\n"
+		if p := m.roleBlock(t, m.formerTitles(t.ID), fresh); p != "" {
+			role = p + "\n\n"
+		}
 	}
 	return m.asksHeader(t.ID) + peers + role + prompt, nil
 }
@@ -1670,9 +1675,11 @@ func (m *Manager) tail(r run) run {
 		case head.Type == "system" && head.Subtype == "compact_boundary":
 			// The CLI compacted the context: the board/peers blocks a turn got
 			// are folded away, and "unchanged since your last turn" would point
-			// at nothing. The next turn gets the whole blocks again.
+			// at nothing. The next turn gets the whole blocks again, the
+			// role block too (roleBlock).
 			m.boardMu.Lock()
 			delete(m.boardSeen, r.thread)
+			delete(m.roleSeen, r.thread)
 			m.boardMu.Unlock()
 		case head.Type == "system" && head.Subtype == "background_tasks_changed":
 			var ev struct {

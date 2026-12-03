@@ -193,8 +193,12 @@ struct LinkView: View {
                         Button { picks.removeAll { $0.id == p.id } } label: {
                             Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
                                 .foregroundStyle(.white, .black.opacity(0.6))
+                                .padding(2)
+                                // A 44 pt tap, the × where it was (#313).
+                                .frame(width: 44, height: 44, alignment: .topTrailing)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain).padding(2)
+                        .buttonStyle(.plain)
                         .accessibilityLabel("Remove")
                     }
                 }

@@ -485,9 +485,7 @@ struct MoreView: View {
                 // step, so it is the top row here, not buried in Settings. Opens
                 // a modal with every lane: see UpdateAppView.swift.
                 Section { UpdateAppRow(showUpdate: $showUpdate, ota: store.status?.ota) }
-                // The console's nav after Calendar. Each row carries a
-                // CountOval so a future count shows here too; none of these
-                // has one today.
+                // The console's nav after Calendar.
                 Section {
                     ForEach(rows, id: \.self) { d in
                         NavigationLink(value: d) {

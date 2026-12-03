@@ -427,6 +427,8 @@ textarea { resize: vertical; }
 .link-pics .pick { position: relative; }
 .link-pics .pick img { width: 64px; height: 64px; }
 .link-pics .pick button { position: absolute; top: 2px; right: 2px; padding: 0 5px; line-height: 1.3; }
+/* The × takes a 44px tap without looking bigger (#313). */
+.link-pics .pick button::after { content: ''; position: absolute; inset: -13px; }
 /* The session's name is the switch; open, Chat and Coming up follow it,
    smaller and grey. */
 .chat-name { all: unset; cursor: pointer; }
@@ -477,7 +479,9 @@ li.tick { list-style: none; }
 li.tick label { display: flex; gap: 7px; align-items: baseline; cursor: pointer; }
 li.tick input { flex: none; margin: 0; position: relative; top: 2px; cursor: pointer; }
 li.tick input:disabled { cursor: default; }
-li.tick.on span { opacity: .45; text-decoration: line-through; }
+/* A solid muted colour, not opacity: .45 fell under 4.5:1 on both themes
+   (#313); --muted is 4.8:1 light, 6.7:1 dark. */
+li.tick.on span { color: var(--muted); text-decoration: line-through; }
 ol > li > ul { margin-top: 4px; }
 /* Math (ui.js mdMath): an equation wider than the card slides sideways
    rather than spilling past it. */
@@ -576,9 +580,6 @@ a.chain-w:hover, a.chain-w.on { color: var(--accent); }
 .run-action .working { padding-bottom: 2px; }
 .run-action .tbar, .run-action .task-doing { margin: 2px 8px 0 21px; }
 .run-action { padding-bottom: 8px; }
-.sess-tasks { display: grid; gap: 6px; margin-top: 8px; }
-.sess-tasks .task-row { padding: 5px 8px; }
-.sess-tasks .task-h { font-size: 12.5px; }
 
 /* ---------- the one card (ui.js cardHTML, 2026-09-18) ----------
    Every card in the chat — ask, approval, rec — is .ask with a --tint: the
@@ -901,33 +902,6 @@ a.chain-w:hover, a.chain-w.on { color: var(--accent); }
   color: var(--amber); border-color: var(--amber); background: var(--panel);
 }
 
-/* This session's own future: what it will be told, and when (phase 3). Above
-   the composer, because it is the same lane as typing a message — and on the
-   same gutter, so it lines up with the box under it.
-   It folds (2026-08-29): shut, the bar alone stands in for the list — count,
-   when the next one fires, its words if they fit. Open, the next five and a
-   "N more" button (2026-10-21): no scroll box inside the strip. */
-.queued {
-  border-top: 1px solid var(--line); flex: 0 0 auto; padding: 8px var(--gutter);
-}
-.queued > summary {
-  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
-  min-width: 0;
-}
-.queued > summary::-webkit-details-marker { display: none; }
-.queued > summary::before { content: '▸'; font-size: 10px; opacity: .7; }
-.queued[open] > summary::before { content: '▾'; }
-.queued > summary .hl { flex: 0 0 auto; }
-.queued > summary:hover .hl { color: var(--fg); }
-/* Open, the bar is the count alone: the next wake's time and words are on its
-   own row underneath, and a run is never drawn twice (2026-10-12). */
-.queued[open] > summary .pill, .queued[open] > summary .trunc { display: none; }
-.queued .qlist { margin-top: 4px; }
-.queued .qrow { gap: 8px; padding: 3px 0; }
-/* One wake: no fold, nothing to open — the label and the row on one line. */
-.queued.one > .qrow { padding: 0; }
-.queued.one > .qrow > .qrow { flex: 1 1 auto; min-width: 0; padding: 0; }
-
 /* Answering a card (Respond, 2026-08-28) — the composer's HEADING, not a
    dialog and no longer a pill floating above the words: the card's title, its
    outcome chips (the hub's words, per kind), and × back to a plain message, on
@@ -1234,40 +1208,6 @@ td.n, th.n { text-align: right; }
 .mixpastrow .split { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; }
 .mixpastrow .split span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 
-/* the P&L card's line items: one flat row a rec, its name the link to it and
-   its ± flush right, the math in the link's tooltip (2026-09-22: "the
-   link should go on the bar and should be the text… I don't really need to
-   see all the math, like calculus, underneath each one"). */
-/* Since 2026-09-25 that row is a money row ("it feels like no
-   formatting… totally left aligned… with just blue underline links. Whereas
-   the cards up here feel very well designed"): label, amount flush right, a
-   hairline between rows. No bar (2026-09-25, a night later: "I really hate
-   the thermometer bars… I don't want to see that for all the spend
-   entries") — a bar is for a number heading to a limit, not a P&L line. The
-   rules are straight and square like the By month table's (01:38: a tinted
-   rounded row made each line "curve around the corners… it doesn't look like
-   a table"). Hover is a square soft-gray tint over the whole row, bled 8px
-   past the text by box-shadow so the rules stay put — every row with a card,
-   link or not (02:13: "I don't like… these underlines… the area that it's in
-   turns a different kind of gray… even on the spend side… so I can see which
-   tooltip is active"). A link row also has a muted › that takes the accent
-   on hover. A column's sum (`.tot`) closes it under a darker rule, pushed to
-   the column's foot so both sides' sums share a line. */
-.mrows { display: flex; flex-direction: column; }
-.mrow {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline;
-  padding: 6px 0; color: inherit; text-decoration: none; font-size: 13px;
-}
-.mrow.link, .mrow.pad { grid-template-columns: minmax(0, 1fr) auto 10px; column-gap: 8px; }
-.mrow + .mrow, .mh + .mrow { border-top: 1px solid var(--line); }
-.mrow.tot { margin-top: auto; border-top: 1px solid var(--line-strong); padding-top: 8px; font-weight: 650; }
-.mrow .lab { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: baseline; gap: 7px; }
-.mrow .tag { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; flex: 0 0 auto; }
-.mrow .amt { font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
-.mrow .go { color: var(--muted); font-size: 15px; line-height: 1; transition: color .12s, transform .12s; }
-.mrow[data-tip]:hover, a.mrow:hover, .pnl-basis:hover { background: var(--code); box-shadow: -8px 0 0 var(--code), 8px 0 0 var(--code); }
-.pnl-basis { width: fit-content; cursor: default; }
-.mrow.link:hover .go { color: var(--accent); transform: translateX(2px); }
 /* Transactions: the month's book, one short row each; the Category cell
    (second to last on every row, 10-09) is its picker (an invisible select laid
    over the name), a chip in the category's hue, grey while Uncategorized. The
@@ -1513,7 +1453,6 @@ td.n, th.n { text-align: right; }
 .arow:first-child { border-top: 0; }
 .arow:hover { background: var(--code); }
 .arow .n { font-variant-numeric: tabular-nums; font-weight: 600; }
-.arow .chev { color: var(--muted); font-size: 16px; }
 .arow.off .grow, .arow.off .n { opacity: .6; }
 /* money: one card per account, the provider's tile first (2026-09-18) */
 .acards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 10px; }
@@ -2469,7 +2408,7 @@ button.jskipped:hover { border-color: var(--amber); }
 .tx-head .tx-date { text-align: right; }
 .tx-body { text-align: left; }
 .tx-body sup, .tx-notes sup { font-size: .7em; }
-.tx-b, .jsheet b { font-weight: 700; }
+.jsheet b { font-weight: 700; }
 .tx-tt { font-family: "LM Mono", "Latin Modern Mono", Menlo, monospace; }
 .tx-sc { font-variant: small-caps; }
 .tx-sf { font-family: -apple-system, "Helvetica Neue", sans-serif; }

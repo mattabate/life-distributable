@@ -70,9 +70,9 @@ test('one list, no headings: rows in status order, Working the only word pill', 
   // An install card is the top stack, and Working never covers it. Speaking
   // is a pill only: Gus keeps his Your turn place and edge. Dee is mid-turn
   // with an open card: she wears Working and sorts with the working rows,
-  // after the card to read, the hub's order among them. Recs sit above the
-  // idle to-do list.
-  assert.deepEqual(order, [['Ivy', 'install'], ['Gus', 'turn'], ['Eve', 'read'], ['Cy', 'work'], ['Dee', 'work'], ['Bo', 'recs'], ['Ada', 'todo']]);
+  // after the card to read, the hub's order among them. Recs sit under the
+  // reads and over Working; the idle to-do list is under Working.
+  assert.deepEqual(order, [['Ivy', 'install'], ['Gus', 'turn'], ['Eve', 'read'], ['Bo', 'recs'], ['Cy', 'work'], ['Dee', 'work'], ['Ada', 'todo']]);
   const row = name => html.split('class="side-row').find(s => s.includes(`">${name}</a>`));
   assert.equal(row('Dee').match(/class="pill /g).length, 1);
   assert.match(row('Dee'), /<span class="pill running">Working<\/span>/);
@@ -160,6 +160,29 @@ test("a person's row is the session with the highest own status, sorted by its p
   // The running session with the decision is Kim's row, not the idle one
   // with the card to read; wearing Working, it sorts after Eve's card.
   assert.deepEqual(rows, [['Eve', 'read', '#/sessions/read1'], ['Kim', 'work', '#/sessions/kim1']]);
+});
+
+test('recs sit under the reads and over Working', () => {
+  assert.ok(SIDE_TIER.read < SIDE_TIER.recs);
+  assert.ok(SIDE_TIER.recs < SIDE_TIER.work);
+  assert.ok(SIDE_TIER.work < SIDE_TIER.todo);
+});
+
+test("a person's running session is their row over an idle one wearing their recs", async () => {
+  cur = {
+    team: [p('kim1', 'Kim', 'Pilot', { status: 'running' }), p('kim2', 'Kim', 'Pilot', { persona: 'kim1' })],
+    live: [p('kim1', 'Kim', 'Pilot', { status: 'running' })],
+    board: { count: 0, for_you: {}, first: {}, home: {}, open: {}, todo: {}, section: { kim1: 'working' }, pills: {}, sessions: [] },
+    recs: [{ id: 'rec-3', title: 'Try a map', thread_id: 'kim2', closed: false }],
+  };
+  try {
+    await drawList('', false);
+  } finally {
+    cur = first;
+  }
+  const html = el('list').innerHTML;
+  const rows = [...html.matchAll(/class="side-row st-(\w+)[^]*?class="side-t[^"]*" href="([^"]*)">(\w+)</g)].map(m => [m[3], m[1], m[2]]);
+  assert.deepEqual(rows, [['Kim', 'work', '#/sessions/kim1']]);
 });
 
 test('the chat head shows no speaking pill; running stays', () => {

@@ -1019,11 +1019,6 @@ function makePages(name, page, paint) {
 function pagersReset() { for (const p of Object.values(pagers)) p.reset(); }
 onLeave.push(pagersReset);
 
-// A labelled <select> for the forms (calendar's new item, a goal's cadence).
-const select = (id, label, opts, cur) =>
-  `<label class="field" style="flex:1;min-width:150px"><span>${label}</span><select id="${id}">
-    ${opts.map(o => `<option value="${o}"${o === cur ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`;
-
 // ---------- the three shapes every page is built from ----------
 // `card` is the white box a list is made of, `pill` the small coloured
 // label. `inner` is HTML the caller already escaped; a pill's text is escaped
@@ -1230,12 +1225,12 @@ async function tickAsk(id, n, box) {
 }
 // `tick`: an open card's id, so its tick boxes are the owner's to tick (md).
 // `clip`: the card has a spoken line, so what shows under it is at most
-// CLIP_LINES lines, and ONE button opens the whole detail, never a second
+// ten lines (.card-clip in app.css), and ONE button opens the whole detail, never a second
 // "Show N more lines" inside the kept part: a long card stays short, so the
 // owner can follow more sessions at once. More shows when lines hide
 // (fitFolds) or there is a rest; the opened whole is never clipped. A closed
 // card's body and an approval's (askBody) keep the long fold.
-const CLIP_LINES = 10, CLIP_MIN = 3;
+const CLIP_MIN = 3;
 function detailHTML(detail, key, fold, tick, clip = !!fold) {
   const [kept, rest] = actedDetail(detail, fold);
   if (!clip) return askBody(kept, key, tick);
@@ -1565,16 +1560,6 @@ function askHTML(a, opened, armed, cost) {
     at: open ? a.created_at : a.resolved_at || a.created_at,
     folded: open ? '' : a.folded === 'dismissed' || a.state === 'dismissed' ? '✕ dismissed' : '✓ ' + esc(a.folded || a.state),
   }, opened);
-}
-
-// forYouPill: the "N for you" on a session's row — blue "N to read" when
-// every item only asks him to read (board `reads`), teal "N to install" when
-// every item is an app build (board `installs`, 2026-09-12), red otherwise.
-function forYouPill(n, reads, installs) {
-  if (!n) return '';
-  if (reads >= n) return `<span class="pill read">${n} to read</span>`;
-  if ((installs || 0) >= n) return `<span class="pill install">${n} to install</span>`;
-  return `<span class="pill needs">${n} for you</span>`;
 }
 
 // The approval card (2026-09-17: "the approve cells [should] have the

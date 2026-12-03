@@ -25,3 +25,18 @@ func TestScrubStoredSecrets(t *testing.T) {
 		t.Fatal("the scrub did not record that it ran")
 	}
 }
+
+// A decider code pasted in lowercase is the code (the phone uppercases), so
+// the SQL's narrowing must not drop it: GLOB is case-sensitive.
+func TestScrubStoredLowercaseDeciderCode(t *testing.T) {
+	m, _, _ := setup(t)
+	code := strings.Join([]string{"7k2mq", "x9ptb", "4hn0c", "rw8ez"}, "-")
+	m.db.Exec(`INSERT INTO thread_messages (thread_id, ts, role, kind, text) VALUES ('t','2026-01-01T00:00:00Z','owner','message',?)`, "code "+code)
+	m.db.Exec(`DELETE FROM settings WHERE key=?`, scrubKey)
+	m.scrubStoredSecrets()
+	var left int
+	m.db.QueryRow(`SELECT COUNT(*) FROM thread_messages WHERE text LIKE '%'||?||'%'`, code).Scan(&left)
+	if left != 0 {
+		t.Fatal("a lowercase decider code was left in a stored row")
+	}
+}

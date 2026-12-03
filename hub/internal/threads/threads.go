@@ -466,6 +466,7 @@ type Manager struct {
 	// sent (relay.go boardBlocks); in memory, so a hub restart re-sends whole.
 	boardMu   sync.Mutex
 	boardSeen map[string]boardSent
+	roleSeen  map[string]roleSent // the same for the role block (roleBlock)
 	// DateAsk parks an ask on a future day instead of raising it now (main.go
 	// wires it to calendar.Add; the item mints the ask that morning). nil =
 	// no calendar, so a dated NEEDS YOU falls back to an ask raised today.
@@ -597,6 +598,7 @@ func New(db *store.DB, claudeBin, runsDir, prefix string, projDir func(string) (
 	m.Probe = m.probeModel
 	m.CLIVersion = m.cliVersion
 	m.boardSeen = map[string]boardSent{}
+	m.roleSeen = map[string]roleSent{}
 	m.scrubStoredSecrets()
 	m.backfillStanding(freshPrompts)
 	m.backfillMessageAuthor(freshPrompts)
