@@ -297,6 +297,11 @@ Backblaze sign-in can delete a hide marker to bring a file back.
    private temporary folder and is deleted once listed and checked, even
    when a step fails.) Tell them: "Wait for the window to stop, then tell me whether the last
    lines mention `life.db` and the integrity check says `ok`." They only read it.
+   After that the backup repeats this check about once a week by itself
+   (`ops/restore-drill.sh`, run by the nightly job once its stamp
+   `ops/logs/restore.ok` is 5.5 days old, the same private temporary folder,
+   removed on every exit). A failed drill is its own ask, and once a drill
+   has passed, the hub asks when none has passed in 8 days.
 
 **Verify:** `ops/b2.sh check` prints `SAFE`; the owner reports a snapshot
 listed and a restored `life.db` whose integrity check said `ok`. Once a month they run `ops/b2.sh prune`:

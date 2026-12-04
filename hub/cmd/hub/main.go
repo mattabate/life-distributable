@@ -545,13 +545,19 @@ func main() {
 	})
 	// No nightly backup finished clean in 36 h (backupage.go, #151): one ask
 	// per stall on the "hub" thread, where backup.sh's own failure asks go.
+	// The weekly restore drill's stamp has its own age (#312).
 	ck.Every("backup-age", 6*time.Hour, true, func() error {
-		title, detail, due := backupAgeAsk(cfg.OpsPath("logs"), time.Now())
-		if !due || thr.AskSeen("hub", title) {
-			return nil
+		now := time.Now()
+		for _, check := range []func(string, time.Time) (string, string, bool){backupAgeAsk, restoreAgeAsk} {
+			title, detail, due := check(cfg.OpsPath("logs"), now)
+			if !due || thr.AskSeen("hub", title) {
+				continue
+			}
+			if _, err := thr.AddAskOn("hub", "", title, detail, "other", "", "any"); err != nil {
+				return err
+			}
 		}
-		_, err := thr.AddAskOn("hub", "", title, detail, "other", "", "any")
-		return err
+		return nil
 	})
 	h.StatusExtra = func() map[string]any {
 		out := statusExtra(cfg)

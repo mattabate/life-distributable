@@ -596,19 +596,18 @@ struct ThreadRow: View {
 
     private var phoneRow: some View {
         VStack(alignment: .leading, spacing: 5) {
-            // Three columns, as on the desktop: the name on one line in an
-            // 82pt column (a longer one ends in "…"; with no role it takes
-            // the room the role would have), the role in its own column, the
-            // status pill.
+            // The name, the status pill beside it, the role at the right
+            // edge: with only Working wearing a word, a role column left of
+            // an empty pill slot read as a gap.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 let role = t.role ?? ""
                 Text(md(t.title)).font(.body.weight(t.unread > 0 ? .semibold : .medium)).lineLimit(1)
-                    .frame(width: role.isEmpty ? nil : 82, alignment: .leading)
-                if !role.isEmpty {
-                    Text(role).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1)
-                }
-                Spacer(minLength: 4)
                 SideStatusPill(status: status, pills: pills, running: t.status == "running")
+                Spacer(minLength: 4)
+                if !role.isEmpty {
+                    Text(role).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        .truncationMode(.tail).layoutPriority(-1)
+                }
             }
             ForEach(Self.folded(cells)) { c in MiniCard(c: c) { open(c.id) } }
             if !cells.isEmpty, more > 0 {

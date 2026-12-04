@@ -14,6 +14,7 @@ pylint:
 	ops/py.sh b2-key-check.py --test
 	bash ops/git-bundle-snap.sh --test
 	bash ops/sqlite-snap.sh --test
+	bash ops/restore-drill.sh --test
 	ops/py.sh doc-text.py --test
 	bash ops/xcode-shut.sh --test
 	bash ops/land-incoming-test.sh
