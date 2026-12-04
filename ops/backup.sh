@@ -78,3 +78,21 @@ if [[ "$RESTIC_REPOSITORY" == b2:* ]]; then ./b2.sh check; fi
 # A clean finish stamps the time; the hub raises an ask when this goes stale
 # (hub/cmd/hub/backupage.go), so a night that never runs is seen too.
 date +%s > logs/backup.ok
+
+# About weekly, after a clean night: the restore drill (#312) restores the
+# snapshot just taken and checks life.db opens. It has its own stamp
+# (restore.ok) and its own age in the hub; a failure is its own ask, never
+# this night's backup failure (an `if` never fires the ERR trap).
+last=$(cat logs/restore.ok 2>/dev/null || echo 0)
+[[ "$last" =~ ^[0-9]+$ ]] || last=0
+# 5.5 days, not 6: the stamp lands after that night's backup, so a night's
+# finish a minute early must not push the drill a day; drills land 6 nights
+# apart, well inside the hub's 8.
+if (( $(date +%s) - 10#$last >= 475200 )); then
+  if ! bash ./restore-drill.sh; then
+    "$LIFECTL" ask add "The weekly restore drill failed" \
+      --thread hub --kind other \
+      --detail "ops/restore-drill.sh $(date '+%F %T'): the newest nightly snapshot's life.db did not restore and pass integrity_check. The backup itself finished. See ops/logs/backup.log; run \`bash ops/restore-drill.sh\` in a Terminal to try again." \
+      2>/dev/null || echo "restore drill: failed and could not raise the ask (hub down?)" >&2
+  fi
+fi

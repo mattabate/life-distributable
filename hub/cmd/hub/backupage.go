@@ -15,9 +15,48 @@ import (
 const backupStale = 36 * time.Hour
 
 // backupStamps: the ops/logs/<name>.ok files (epoch seconds) a backup job
-// writes when it finishes clean. ops/backup.sh writes backup.ok as its last
-// line; a job added later appends its own name here.
+// writes when it finishes clean. ops/backup.sh writes backup.ok; a nightly
+// job added later appends its own name here. The weekly restore drill's
+// restore.ok is not one: it has its own age (restoreAgeAsk), or a fresh
+// backup.ok would hide a stale drill (#312).
 var backupStamps = []string{"backup"}
+
+// restoreStale: how old restore.ok may get. backup.sh runs the drill once
+// the stamp is 5.5 days old, so 8 days means at least two nights ran no
+// passing drill.
+const restoreStale = 8 * 24 * time.Hour
+
+// readStamp: one ops/logs/<name>.ok, zero when missing or unreadable.
+func readStamp(logs, name string) time.Time {
+	b, err := os.ReadFile(filepath.Join(logs, name+".ok"))
+	if err != nil {
+		return time.Time{}
+	}
+	sec, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(sec, 0)
+}
+
+// restoreAgeAsk says what to ask the owner when the restore drill has not
+// passed in restoreStale (#312). Quiet while the nightly backup itself is
+// stale (backupAgeAsk's ask already says nothing runs) and when the drill
+// never passed: an install without backups, or one whose drill has failed
+// every time, which backup.sh asks about on each failure.
+func restoreAgeAsk(logs string, now time.Time) (title, detail string, due bool) {
+	last := readStamp(logs, "restore")
+	if last.IsZero() || now.Sub(last) <= restoreStale {
+		return "", "", false
+	}
+	if _, _, stale := backupAgeAsk(logs, now); stale {
+		return "", "", false
+	}
+	title = "No restore drill has passed since " + last.Local().Format("Jan 2, 2006")
+	detail = "The nightly backups finish, but the weekly check that the newest snapshot's life.db restores and passes integrity_check last passed " +
+		last.Local().Format("Mon Jan 2 15:04") + " (ops/logs/restore.ok). See ops/logs/backup.log, or run `bash ops/restore-drill.sh` in a Terminal."
+	return title, detail, true
+}
 
 // backupAgeAsk says what to ask the owner when no nightly backup has finished
 // clean in backupStale. backup.sh's own trap raises an ask only when it runs
@@ -30,15 +69,10 @@ func backupAgeAsk(logs string, now time.Time) (title, detail string, due bool) {
 	var newest time.Time
 	var seen []string
 	for _, name := range backupStamps {
-		b, err := os.ReadFile(filepath.Join(logs, name+".ok"))
-		if err != nil {
+		t := readStamp(logs, name)
+		if t.IsZero() {
 			continue
 		}
-		sec, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
-		if err != nil {
-			continue
-		}
-		t := time.Unix(sec, 0)
 		seen = append(seen, name+" "+t.Local().Format("Mon Jan 2 15:04"))
 		if t.After(newest) {
 			newest = t
