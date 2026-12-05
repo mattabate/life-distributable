@@ -746,6 +746,24 @@ through a card or a chat. 404 when hub.json opens no door by that name.
 open door, how many requests it filed in the last 24 hours, and when it last
 filed one. No key is in it.
 
+### POST /api/v1/drop
+The drop door: a phone scanner's pictures of a receipt, filed in the chat of
+hub.json's `drop_persona` role. Bearer = the drop key, never the hub token.
+`multipart/form-data`: one to 12 `page` parts (JPEG), an optional `voice`
+(m4a) and an optional `note` (the phone's transcript, up to 4000 bytes,
+whitespace collapsed, brackets made round) → 202 `{thread_id, pages}`. It is
+one message as the owner's, via `scan`, and the session is told it is data to
+file, not an instruction. 404 when `drop_persona` is empty, 401 without the
+drop key, 503 when no session holds that role (nothing is stored and no drop
+is counted), 429 past 30 drops an hour or, checked at each stored part, 500 MB
+a day, 400 no page, an unknown part or a bad body. A drop refused part way
+keeps the parts it already stored as blobs, unattached.
+
+### GET /api/v1/drop/token
+→ `{token}`, `Cache-Control: no-store`: the drop key, `p1.` + the hub's HMAC
+over `drop_gen`; raising `drop_gen` revokes it. Owner-only, and 403 to any
+request that names a session. 404 when `drop_persona` is empty.
+
 ### GET /api/v1/links
 → `{links: [{name, title}]}`, by name: one Sessions row each. No address or
 key is in it.

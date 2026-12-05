@@ -177,6 +177,12 @@ type Config struct {
 	// Doors: other hubs' agents that may file a request in one role's chat
 	// here, by key name (server/door.go). Empty = no door is open.
 	Doors map[string]Door `json:"doors,omitempty"`
+	// DropPersona: the role whose chat the drop door files pictures into
+	// (server/drop.go). Empty = the door is closed: no drop and no key.
+	DropPersona string `json:"drop_persona,omitempty"`
+	// DropGen: the drop key's generation (server/drop.go DropToken). Raising
+	// it revokes a leaked key; the next one handed out is the new one.
+	DropGen int `json:"drop_gen,omitempty"`
 	// Links: other hubs' guest doors this hub reads and writes for the owner,
 	// by name (server/link.go), each a row on Sessions. Empty = none.
 	Links map[string]Link `json:"links,omitempty"`

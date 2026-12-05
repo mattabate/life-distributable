@@ -52,6 +52,7 @@ var ownerOnlyRoutes = map[string]bool{
 	// over, and a link carries the owner's words to another hub and what it
 	// shows them back.
 	"GET /api/v1/door/token":                true,
+	"GET /api/v1/drop/token":                true, // the drop key, like a door's
 	"GET /api/v1/links/{name}/chat":         true,
 	"POST /api/v1/links/{name}/say":         true,
 	"POST /api/v1/links/{name}/cards/close": true,
@@ -90,6 +91,8 @@ var openRoutes = map[string]bool{
 	"GET /ota/{token}/{file}": true,
 	// Another hub's agent, with a door key and nothing else (door.go).
 	"POST /api/v1/door/say": true,
+	// The owner's phone app with a drop key and nothing else (drop.go).
+	"POST /api/v1/drop": true,
 }
 
 // wrap is one route's handler as served: behind auth and sessionLimits unless

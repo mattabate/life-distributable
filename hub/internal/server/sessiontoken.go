@@ -55,6 +55,23 @@ func (s *Server) doorKey(r *http.Request) string {
 	return name
 }
 
+// The drop key is the owner's phone scanner's (drop.go, hub.json
+// `drop_persona`): "p1.<mac>", the hub's HMAC over its generation (`drop_gen`),
+// nothing stored. authorized never takes it: it opens POST /api/v1/drop and
+// no other route, and that route takes nothing else.
+const dropTokenPrefix = "p1."
+
+func DropToken(hubToken string, gen int) string {
+	h := hmac.New(sha256.New, []byte(hubToken))
+	h.Write([]byte("life-drop:" + strconv.Itoa(gen)))
+	return dropTokenPrefix + hex.EncodeToString(h.Sum(nil))
+}
+
+func (s *Server) dropAuthorized(r *http.Request) bool {
+	got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return got != "" && hmac.Equal([]byte(got), []byte(DropToken(s.token, s.cfg.DropGen)))
+}
+
 // auth accepts "Authorization: Bearer <token>" or the "life_token" cookie
 // (set by the dashboard once from a ?code=, login.go). Constant-time compare.
 // It lives here, in a gatePaths file, not in server.go: a landing that changes

@@ -79,11 +79,13 @@ type Server struct {
 	token string
 	// logins: the one-minute codes that set a browser's cookie (login.go).
 	logins loginCodes
-	acts   *actions.Queue
-	sch    *sched.Scheduler
-	goals  *goals.Store
-	obs    *obs.Store
-	thr    *threads.Manager
+	// drops: the drop door's rate cap (drop.go).
+	drops dropMeter
+	acts  *actions.Queue
+	sch   *sched.Scheduler
+	goals *goals.Store
+	obs   *obs.Store
+	thr   *threads.Manager
 	// Push: APNs sender (nil when the hub has no APNs key configured).
 	Push *notify.APNs
 	// Cal: the plan layer (dated steps, agent runs, reminders).
