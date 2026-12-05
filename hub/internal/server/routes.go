@@ -153,6 +153,8 @@ func (s *Server) routes() []route {
 		{"POST /api/v1/door/say", s.postDoorSay, true}, // a door's key, checked inside (door.go)
 		{"GET /api/v1/door/token", s.getDoorToken, false},
 		{"GET /api/v1/doors", s.listDoors, false},
+		{"POST /api/v1/drop", s.postDrop, true}, // the drop key, checked inside (drop.go)
+		{"GET /api/v1/drop/token", s.getDropToken, false},
 		{"GET /api/v1/links", s.listLinks, false},
 		{"GET /api/v1/links/{name}/chat", s.getLinkChat, false},
 		{"POST /api/v1/links/{name}/say", s.postLinkSay, false},
