@@ -451,17 +451,34 @@ const (
 	relayFreePerDay  = 800 // across the hub, in 24 h
 )
 
+// relayMu: held from relayFree's count to the write that makes the relay
+// counted (Propose's insert, ReleaseHeld's decide), so two relays at the
+// last free place cannot both pass. It is taken before q.mu, never while
+// q.mu is held.
+var relayMu sync.Mutex
+
 // relayFree: whether a relay from → to goes straight through, and if not,
 // the limit it hit (written on the card so the owner sees why they are asked).
+// The caller holds relayMu.
 func (q *Queue) relayFree(from, to string) (bool, string) {
 	since := ts(time.Now().Add(-24 * time.Hour))
 	var pair, all int
 	// Free = filed free (actions.decided_via) or released by ReleaseHeld
-	// (items.resolved_by): both went out without the owner's tap.
-	q.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM((a.thread_id=? AND json_extract(a.exec_payload,'$.to')=?) OR (a.thread_id=? AND json_extract(a.exec_payload,'$.to')=?)),0)
+	// (items.resolved_by): both went out without the owner's tap. Each counts
+	// from when it went out: a free one when it was filed, a released one when
+	// it was released. A held relay keeps its old created_at, so counting by
+	// that would never count a released one in the new window, and the whole
+	// backlog would go in one tick.
+	err := q.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM((a.thread_id=? AND json_extract(a.exec_payload,'$.to')=?) OR (a.thread_id=? AND json_extract(a.exec_payload,'$.to')=?)),0)
 		FROM actions a LEFT JOIN items i ON i.id=a.id AND i.src='action'
-		WHERE a.exec_type='relay' AND (a.decided_via='auto' OR i.resolved_by='auto') AND a.created_at>=?`, from, to, to, from, since).Scan(&all, &pair)
+		WHERE a.exec_type='relay' AND (a.decided_via='auto' OR i.resolved_by='auto')
+		AND (CASE WHEN a.decided_via='auto' THEN a.created_at ELSE COALESCE(i.resolved_at, a.created_at) END)>=?`, from, to, to, from, since).Scan(&all, &pair)
 	switch {
+	case err != nil:
+		// A count that failed is not a count of 0: the relay is the owner's
+		// card.
+		log.Printf("actions: relay allowance: %v", err)
+		return false, "the hub could not count today's messages"
 	case pair >= relayFreePerPair:
 		return false, fmt.Sprintf("these two sessions have sent each other %d messages in 24 hours, the free limit", pair)
 	case all >= relayFreePerDay:
@@ -474,36 +491,51 @@ func (q *Queue) relayFree(from, to string) (bool, string) {
 // allowance would let through now (the 24 h window moved on), oldest first,
 // and its card leaves the board. Returns how many went.
 func (q *Queue) ReleaseHeld() int {
-	rows, err := q.db.Query(`SELECT a.id, a.thread_id, a.exec_payload FROM actions a JOIN items i ON i.id=a.id AND i.src='action'
+	rows, err := q.db.Query(`SELECT a.id, a.thread_id, a.exec_payload, a.detail FROM actions a JOIN items i ON i.id=a.id AND i.src='action'
 		WHERE a.exec_type='relay' AND i.state='proposed' ORDER BY a.created_at`)
 	if err != nil {
 		return 0
 	}
-	type held struct{ id, from, to string }
+	type held struct{ id, from, to, payload, detail string }
 	var hs []held
 	for rows.Next() {
 		var h held
 		var from sql.NullString
-		var payload string
-		if rows.Scan(&h.id, &from, &payload) != nil {
+		if rows.Scan(&h.id, &from, &h.payload, &h.detail) != nil {
 			continue
 		}
 		var rp relayPayload
-		json.Unmarshal([]byte(payload), &rp)
+		json.Unmarshal([]byte(h.payload), &rp)
 		h.from, h.to = from.String, rp.To
 		hs = append(hs, h)
 	}
 	rows.Close()
 	n := 0
 	for _, h := range hs {
-		if free, _ := q.relayFree(h.from, h.to); !free {
+		// A repeat of a relay cut off mid-run waits on the owner's card, room
+		// or not: its own card's "Same command as" line marks it, so the hold
+		// does not lapse when sameCommand's 7-day look-back moves past the run.
+		if strings.Contains(h.detail, "\n\nSame command as ") || q.sameCommand("", "relay", h.from, json.RawMessage(h.payload)) != "" {
 			continue
 		}
-		if _, err := q.decide(h.id, true, "auto", "inside the free allowance now", false); err == nil {
+		if q.releaseOne(h.id, h.from, h.to) {
 			n++
 		}
 	}
 	return n
+}
+
+// releaseOne sends one held relay if the allowance has room, the count and
+// the decision under relayMu so a relay filed meanwhile cannot take the same
+// place.
+func (q *Queue) releaseOne(id, from, to string) bool {
+	relayMu.Lock()
+	defer relayMu.Unlock()
+	if free, _ := q.relayFree(from, to); !free {
+		return false
+	}
+	_, err := q.decide(id, true, "auto", "inside the free allowance now", false)
+	return err == nil
 }
 
 // Schema: the proposal queue. Append an ALTER to add a column (store/migrate.go).
@@ -693,8 +725,12 @@ func cutOff(ctx context.Context, err error) bool {
 // (kind, exec type, payload) ended done or uncertain in the last 7 days,
 // "Same command as <id> (<state> <day>)", or "". Such a proposal is held for
 // the owner whatever its kind: running it again may do the work twice.
-func (q *Queue) sameCommand(kind, typ string, payload json.RawMessage) string {
-	if typ == "none" || typ == "relay" {
+// A relay (from = its sender) is matched only on an uncertain one from the
+// same sender with the same words: the same words sent again after one that
+// finished done are an ordinary message and stay free, but after a run that
+// was cut off they may be a second copy, as UncertainNote warns.
+func (q *Queue) sameCommand(kind, typ, from string, payload json.RawMessage) string {
+	if typ == "none" {
 		return ""
 	}
 	// Compared minified on both sides, so spacing is not a different command.
@@ -704,10 +740,19 @@ func (q *Queue) sameCommand(kind, typ string, payload json.RawMessage) string {
 		norm = c.String()
 	}
 	var id, state, at string
-	err := q.db.QueryRow(`SELECT i.id, i.state, i.updated_at`+joined+`WHERE r.kind=? AND r.exec_type=?
-		AND (CASE WHEN json_valid(r.exec_payload) THEN json(r.exec_payload) ELSE r.exec_payload END)=?
-		AND i.state IN ('done',?) AND i.updated_at>=? ORDER BY i.updated_at DESC LIMIT 1`,
-		kind, typ, norm, Uncertain, ts(time.Now().Add(-7*24*time.Hour))).Scan(&id, &state, &at)
+	since := ts(time.Now().Add(-7 * 24 * time.Hour))
+	var err error
+	if typ == "relay" {
+		err = q.db.QueryRow(`SELECT i.id, i.state, i.updated_at`+joined+`WHERE r.exec_type='relay' AND r.thread_id=?
+			AND (CASE WHEN json_valid(r.exec_payload) THEN json(r.exec_payload) ELSE r.exec_payload END)=?
+			AND i.state=? AND i.updated_at>=? ORDER BY i.updated_at DESC LIMIT 1`,
+			from, norm, Uncertain, since).Scan(&id, &state, &at)
+	} else {
+		err = q.db.QueryRow(`SELECT i.id, i.state, i.updated_at`+joined+`WHERE r.kind=? AND r.exec_type=?
+			AND (CASE WHEN json_valid(r.exec_payload) THEN json(r.exec_payload) ELSE r.exec_payload END)=?
+			AND i.state IN ('done',?) AND i.updated_at>=? ORDER BY i.updated_at DESC LIMIT 1`,
+			kind, typ, norm, Uncertain, since).Scan(&id, &state, &at)
+	}
 	if err != nil {
 		return ""
 	}
@@ -900,10 +945,19 @@ func (q *Queue) Propose(p Proposal) (Action, error) {
 	if p.Gated != nil && *p.Gated {
 		gated = true
 	}
+	relayLocked := false
 	if p.ExecType == "relay" {
 		// The allowance decides, whatever kind and gated say: inside it the
 		// words go straight through; past it, the owner's card, saying which
-		// limit.
+		// limit. relayMu is held from the count to the insert below, so two
+		// relays at the last free place cannot both be counted under it.
+		relayMu.Lock()
+		defer func() {
+			if relayLocked {
+				relayMu.Unlock()
+			}
+		}()
+		relayLocked = true
 		var rp relayPayload
 		json.Unmarshal(p.ExecPayload, &rp)
 		free, why := q.relayFree(p.ThreadID, rp.To)
@@ -960,7 +1014,7 @@ func (q *Queue) Propose(p Proposal) (Action, error) {
 	// A retry of a command that already ran, or may have, is the owner's to
 	// approve: the card says which run it repeats. A Repeatable free command
 	// runs again.
-	if same := q.sameCommand(p.Kind, p.ExecType, p.ExecPayload); same != "" && !repeatable {
+	if same := q.sameCommand(p.Kind, p.ExecType, strings.TrimSpace(p.ThreadID), p.ExecPayload); same != "" && !repeatable {
 		p.Detail = strings.TrimRight(p.Detail, "\n") + "\n\n" + same
 		gated = true
 	}
@@ -990,6 +1044,11 @@ func (q *Queue) Propose(p Proposal) (Action, error) {
 		stmt(`INSERT INTO actions (id,created_at,updated_at,project,kind,title,detail,gated,exec_type,exec_payload,state,decided_at,decided_via,thread_id,run_id,message_id,source)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			a.ID, ts(a.CreatedAt), ts(a.UpdatedAt), a.Project, a.Kind, a.Title, a.Detail, b2i(a.Gated), a.ExecType, string(a.ExecPayload), a.State, tsp(a.DecidedAt), a.DecidedVia, nullStr(a.ThreadID), a.RunID, a.MessageID, a.Source))
+	if relayLocked {
+		// The row is in, so the next count sees it.
+		relayMu.Unlock()
+		relayLocked = false
+	}
 	if err != nil {
 		return Action{}, err
 	}

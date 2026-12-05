@@ -911,6 +911,108 @@ func TestHeldRelayIsReleasedWhenTheAllowanceHasRoom(t *testing.T) {
 	}
 }
 
+// A released relay counts from when it went out, not when it was filed: once
+// the window rolls, one tick releases the pair's allowance and no more, not
+// the whole backlog.
+func TestReleaseHeldStopsAtThePairsAllowance(t *testing.T) {
+	q, _, _ := setup(t)
+	q.RelayTarget = func(string) (string, error) { return "Peer", nil }
+	q.Relay = func(from, to, text, actionID string, direct bool) (string, error) { return "delivered", nil }
+	held := relayFreePerPair + 20
+	for i := 0; i < relayFreePerPair+held; i++ {
+		relay := Proposal{ThreadID: "th-a", ExecType: "relay", ExecPayload: json.RawMessage(fmt.Sprintf(`{"to":"th-b","text":"Hi %d.","now":true}`, i))}
+		a, err := q.Propose(relay)
+		if err != nil || a.Gated != (i >= relayFreePerPair) {
+			t.Fatal(i, a.Gated, err)
+		}
+	}
+	q.db.Exec(`UPDATE actions SET created_at=?`, ts(time.Now().Add(-25*time.Hour)))
+	if n := q.ReleaseHeld(); n != relayFreePerPair {
+		t.Fatalf("one tick released %d of %d held, want the pair's %d", n, held, relayFreePerPair)
+	}
+	if n := q.ReleaseHeld(); n != 0 {
+		t.Fatal("the next tick released", n)
+	}
+}
+
+// A count that fails is not a count of 0: the relay is a card, saying why.
+func TestRelayAllowanceFailsClosed(t *testing.T) {
+	q, _, _ := setup(t)
+	if _, err := q.db.Exec(`ALTER TABLE actions RENAME TO actions_gone`); err != nil {
+		t.Fatal(err)
+	}
+	if free, why := q.relayFree("th-a", "th-b"); free || why != "the hub could not count today's messages" {
+		t.Fatal(free, why)
+	}
+}
+
+// Concurrent relays at the last free place: the count and the insert are one
+// step, so exactly the allowance goes free.
+func TestConcurrentRelaysDoNotPassTheAllowance(t *testing.T) {
+	q, _, _ := setup(t)
+	q.RelayTarget = func(string) (string, error) { return "Peer", nil }
+	q.Relay = func(from, to, text, actionID string, direct bool) (string, error) { return "delivered", nil }
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	free := 0
+	for i := 0; i < relayFreePerPair+30; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			a, err := q.Propose(Proposal{ThreadID: "th-a", ExecType: "relay", ExecPayload: json.RawMessage(fmt.Sprintf(`{"to":"th-b","text":"Hi %d.","now":true}`, i))})
+			if err == nil && !a.Gated {
+				mu.Lock()
+				free++
+				mu.Unlock()
+			}
+		}(i)
+	}
+	wg.Wait()
+	if free != relayFreePerPair {
+		t.Fatalf("%d went free, the allowance is %d", free, relayFreePerPair)
+	}
+}
+
+// A relay whose run was cut off may have been delivered: the same words from
+// the same sender again are the owner's card, as UncertainNote says. After
+// one that finished done, the same words again are an ordinary message and
+// go free.
+func TestRelayRepeatAfterUncertainIsHeld(t *testing.T) {
+	q, _, _ := setup(t)
+	q.RelayTarget = func(string) (string, error) { return "Peer", nil }
+	q.Relay = func(from, to, text, actionID string, direct bool) (string, error) { return "delivered", nil }
+	relay := Proposal{ThreadID: "th-a", ExecType: "relay", ExecPayload: json.RawMessage(`{"to":"th-b","text":"Hi.","now":true}`)}
+	a, err := q.Propose(relay)
+	if err != nil || a.Gated {
+		t.Fatal(a, err)
+	}
+	waitState(t, q, a.ID, "done")
+	b, err := q.Propose(relay)
+	if err != nil || b.Gated {
+		t.Fatal("a repeat after one done is held", b.Detail, err)
+	}
+	waitState(t, q, b.ID, "done")
+	q.db.Exec(`UPDATE items SET state=? WHERE id=?`, Uncertain, b.ID)
+	c, err := q.Propose(relay)
+	if err != nil || !c.Gated || c.State != "proposed" || !strings.Contains(c.Detail, "Same command as "+b.ID) {
+		t.Fatalf("a repeat after one uncertain goes free: %+v %v", c, err)
+	}
+	// The allowance has room, but the repeat is still the owner's.
+	if n := q.ReleaseHeld(); n != 0 {
+		t.Fatal("released the repeat", n)
+	}
+	// Nor once the uncertain run is past sameCommand's 7-day look-back.
+	q.db.Exec(`UPDATE items SET updated_at=? WHERE id=?`, ts(time.Now().Add(-8*24*time.Hour)), b.ID)
+	if n := q.ReleaseHeld(); n != 0 {
+		t.Fatal("released the repeat after 7 days", n)
+	}
+	// Another sender's same words are not a repeat.
+	other, err := q.Propose(Proposal{ThreadID: "th-c", ExecType: "relay", ExecPayload: relay.ExecPayload})
+	if err != nil || other.Gated {
+		t.Fatal("another sender's words were held", other.Detail, err)
+	}
+}
+
 // A relay says which it is, now or later, or the hub refuses it.
 func TestRelayWithNoModeIsRefused(t *testing.T) {
 	q, _, _ := setup(t)

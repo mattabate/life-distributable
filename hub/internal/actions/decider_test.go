@@ -35,7 +35,7 @@ func TestDeciderVerifiesOnlyTheRealSecret(t *testing.T) {
 	if !d.Verify(secret) || !d.Verify("  "+secret+"\n") {
 		t.Fatal("the real secret must verify, whitespace and all — the owner pastes it by hand")
 	}
-	for _, bad := range []string{"", "nope", secret + "X", strings.ToLower(secret)} {
+	for _, bad := range []string{"", "nope", secret + "X"} {
 		if d.Verify(bad) {
 			t.Fatalf("verified a wrong code: %q", bad)
 		}
@@ -111,6 +111,57 @@ func TestDeciderRefusesAHashRewrittenAfterArming(t *testing.T) {
 	}
 }
 
+// The hub, not each client, folds a typed code to the form decider-set.sh
+// hashed: the phone folded smart dashes and the console did not, so one code
+// worked on the phone and was refused as wrong on the web (#321).
+func TestDeciderVerifyNormalizesTheTypedCode(t *testing.T) {
+	d := NewDecider(filepath.Join(t.TempDir(), "decider.hash"))
+	const code = "ABCDE-FGHJK-MNPQR-STVWX"
+	if err := d.Arm(code); err != nil {
+		t.Fatal(err)
+	}
+	// dashed is s with each "-" typed as r.
+	dashed := func(s string, r rune) string { return strings.ReplaceAll(s, "-", string(r)) }
+	const (
+		hyphen      = 0x2010
+		nbHyphen    = 0x2011
+		figureDash  = 0x2012
+		enDash      = 0x2013
+		emDash      = 0x2014
+		minusSign   = 0x2212
+		lowerSpaced = " abcde - fghjk - mnpqr - stvwx \n"
+	)
+	for _, typed := range []string{
+		code,
+		strings.ToLower(code),
+		dashed(code, enDash),
+		dashed(code, emDash),
+		dashed(code, nbHyphen),
+		dashed(code, minusSign),
+		dashed(code, hyphen),
+		dashed(code, figureDash),
+		lowerSpaced,
+		dashed(lowerSpaced, enDash),
+	} {
+		if !d.Verify(typed) {
+			t.Errorf("the right code, typed as %q, was refused", typed)
+		}
+	}
+	for _, bad := range []string{"ABCDE-FGHJK-MNPQR-STVWY", "ABCDEFGHJKMNPQRSTVWX", "ABCDE_FGHJK_MNPQR_STVWX", "-"} {
+		if d.Verify(bad) {
+			t.Errorf("a wrong code verified: %q", bad)
+		}
+	}
+	// Arm folds the same way, so a code armed as typed hashes to the same file.
+	p2 := filepath.Join(t.TempDir(), "decider.hash")
+	if err := NewDecider(p2).Arm(dashed(strings.ToLower(code), enDash)); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := NewDecider(p2).hash(), d.hash(); a != b {
+		t.Fatalf("Arm of a typed form stored %s, of the canonical %s", a, b)
+	}
+}
+
 func TestNewSecretIsTypeableAndUnguessable(t *testing.T) {
 	seen := map[string]bool{}
 	for i := 0; i < 50; i++ {
@@ -129,8 +180,12 @@ func TestNewSecretIsTypeableAndUnguessable(t *testing.T) {
 			t.Fatalf("ambiguous letters make a hand-typed code worse: %q", s)
 		}
 	}
-	if err := NewDecider(filepath.Join(t.TempDir(), "h")).Arm("short"); err == nil {
-		t.Fatal("a short secret must be refused")
+	// GET /decider says whether a code is right, so Arm takes nothing weaker
+	// than NewSecret's 100 bits (#321).
+	for _, weak := range []string{"short", "ABCDEFGHJKMNPQRSTVWX", "aaaaaaaaaaaaaaaaaaaaaaaa", "ABCDE-FGHJK-MNPQR-STVW", "ABCDE-FGHJK-MNPQR-STVWU"} {
+		if err := NewDecider(filepath.Join(t.TempDir(), "h")).Arm(weak); err == nil {
+			t.Fatalf("Arm took a code weaker than NewSecret's: %q", weak)
+		}
 	}
 }
 

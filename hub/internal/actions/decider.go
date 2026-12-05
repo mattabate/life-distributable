@@ -27,8 +27,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"life/hub/internal/store"
 )
@@ -118,22 +120,58 @@ func (d *Decider) SetAt() time.Time {
 	return fi.ModTime()
 }
 
+// deciderDashes are the hyphens a keyboard or a password manager may put
+// where the code has "-": U+2010 hyphen, U+2011 non-breaking hyphen, U+2012
+// figure dash, U+2013 en dash, U+2014 em dash, U+2212 minus sign. The same
+// six as the phone's (HubClient.swift normalizeDecider) and secrets.Redact's
+// decider pattern.
+var deciderDashes = func() *strings.Replacer {
+	var pairs []string
+	for _, r := range []rune{0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212} {
+		pairs = append(pairs, string(r), "-")
+	}
+	return strings.NewReplacer(pairs...)
+}()
+
+// normalizeDecider turns a typed or pasted decider code into the form whose
+// hash decider-set.sh stores: uppercase, ASCII dashes, no spaces. It is done
+// here, in the hub, so every client is covered: the phone already did it and
+// the console only uppercased, so a code with a smart dash worked on one and
+// was refused as wrong on the other (#321). Every code ever armed is
+// NewSecret's or decider-set.sh's alphabet, uppercase with ASCII dashes, so
+// this never changes what an armed code hashes to.
+func normalizeDecider(s string) string {
+	s = deciderDashes.Replace(strings.ToUpper(s))
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// deciderShape is NewSecret's shape: four groups of five from its alphabet.
+var deciderShape = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{5}(?:-[0-9A-HJKMNP-TV-Z]{5}){3}$`)
+
 // Verify is constant-time and never logs the secret.
 func (d *Decider) Verify(secret string) bool {
 	want := d.hash()
+	secret = normalizeDecider(secret)
 	if want == "" || secret == "" || d.Tampered() {
 		return false
 	}
-	sum := sha256.Sum256([]byte(strings.TrimSpace(secret)))
+	sum := sha256.Sum256([]byte(secret))
 	return subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(want)) == 1
 }
 
 // Arm stores the hash of secret (mode 0600). The secret itself is the
-// caller's to hand to the owner and forget.
+// caller's to hand to the owner and forget. Only a code of NewSecret's shape
+// (100 bits) is taken: GET /decider answers whether a code is right, so a
+// shorter one could be guessed through it (#321).
 func (d *Decider) Arm(secret string) error {
-	secret = strings.TrimSpace(secret)
-	if len(secret) < 16 {
-		return errors.New("decider secret must be at least 16 characters")
+	secret = normalizeDecider(secret)
+	if !deciderShape.MatchString(secret) {
+		return errors.New("decider secret must be NewSecret's shape: XXXXX-XXXXX-XXXXX-XXXXX")
 	}
 	sum := sha256.Sum256([]byte(secret))
 	h := hex.EncodeToString(sum[:])

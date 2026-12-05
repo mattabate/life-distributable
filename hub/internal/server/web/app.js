@@ -25,9 +25,13 @@
 // It rides ONLY on a request that decides (`opts.decider`, which withDecider
 // hands its send), never on every read and write the page makes. The phone
 // sends it the same way (HubClient).
+// norm is the phone's normalizeDecider and the hub's: uppercase, the six
+// smart dashes folded to "-", no spaces (#321). The hub folds too, but a
+// header cannot carry those dashes at all.
 const decider = {
-  get: () => localStorage.getItem('life.decider') || '',
-  set: v => localStorage.setItem('life.decider', (v || '').trim().toUpperCase()),
+  norm: v => String(v || '').toUpperCase().replace(/[\u{2010}-\u{2014}\u{2212}]/gu, '-').replace(/\s+/g, ''),
+  get: () => decider.norm(localStorage.getItem('life.decider')),
+  set: v => localStorage.setItem('life.decider', decider.norm(v)),
   clear: () => localStorage.removeItem('life.decider'),
 };
 
