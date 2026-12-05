@@ -60,9 +60,10 @@ var shapes = []struct {
 	// The decider code (actions.NewSecret): four groups of five from its
 	// alphabet, with the dashes a phone keyboard may turn the hyphen into.
 	// Uppercase always; any other case only with a digit in it, since the
-	// decider check also uppercases (so a lowercase paste is the code), but
-	// without a digit the shape fits words like ready-check-start-where. A
-	// code with no digit at all is about 1 in 1,800 (22/32 to the 20th).
+	// hub's decider check (actions.Decider.Verify, #321) also uppercases, as
+	// the phone does (so a lowercase paste is the code), but without a digit
+	// the shape fits words like ready-check-start-where. A code with no digit
+	// at all is about 1 in 1,800 (22/32 to the 20th).
 	{regexp.MustCompile(`\b[0-9A-HJKMNP-TV-Z]{5}(?:[-\x{2010}\x{2011}\x{2012}\x{2013}\x{2014}\x{2212}][0-9A-HJKMNP-TV-Z]{5}){3}\b`), "[redacted decider code]", nil},
 	{regexp.MustCompile(`(?i)\b[0-9A-HJKMNP-TV-Z]{5}(?:[-\x{2010}\x{2011}\x{2012}\x{2013}\x{2014}\x{2212}][0-9A-HJKMNP-TV-Z]{5}){3}\b`), "[redacted decider code]", digit},
 	// user:password@ inside a URL.

@@ -46,7 +46,7 @@ async function withDecider(send) {
 // GET /decider with a candidate code instead of the stored one.
 function deciderCheck(code) {
   const h = {};
-  if (code) h['X-Life-Decider'] = code.trim().toUpperCase();
+  if (code) h['X-Life-Decider'] = decider.norm(code);
   return api('/decider', { headers: h });
 }
 

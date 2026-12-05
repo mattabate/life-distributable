@@ -255,9 +255,10 @@ func (m *Manager) SayMeeting(id, author, text string) (Meeting, error) {
 			return mt, fmt.Errorf("you have posted %d times in this meeting, the cap: close it with the outcome (`lifectl meeting close %s \"…\"`) and ask the owner for a new one if there is more", n, id)
 		}
 		// Two sessions answering each other must not run the meter all night.
-		m.db.QueryRow(`SELECT COUNT(*) FROM meeting_posts WHERE meeting=? AND author LIKE 'claude:thread:%' AND ts>=?`, id, ts(time.Now().Add(-meetingBurstSpan))).Scan(&n)
-		if n >= meetingMaxBurst {
-			return mt, fmt.Errorf("this room took %d posts in the last %s, the cap: it rests now. End your turn; post later only if it still matters", n, meetingBurstSpan)
+		// The count is the whole family's, the root room and every breakout
+		// under it: a breakout is no fresh window past the cap.
+		if n = m.familyBurst(id); n >= meetingMaxBurst {
+			return mt, fmt.Errorf("this room and its breakouts took %d posts in the last %s, the cap: it rests now. End your turn; post later only if it still matters", n, meetingBurstSpan)
 		}
 	}
 	if err := m.meetingPost(id, author, text, self); err != nil {
@@ -339,6 +340,7 @@ func (m *Manager) CloseMeeting(id, by, outcome string) (Meeting, error) {
 		return mt, err
 	}
 	log.Printf("meeting %s: closed by %s", id, by)
+	m.closeBreakouts(id)
 	if mt.Parent != "" {
 		if p, err := m.meeting(mt.Parent); err == nil && p.State == "open" {
 			back := fmt.Sprintf("The breakout %q (meeting %s) is closed by %s.", mt.Topic, id, m.meetingName(by))
@@ -351,6 +353,55 @@ func (m *Manager) CloseMeeting(id, by, outcome string) (Meeting, error) {
 		}
 	}
 	return m.meeting(id)
+}
+
+// familyBurst counts the sessions' posts in meetingBurstSpan across the room's
+// whole family: up the parent links to the root, then every breakout under
+// it, at any depth (a breakout may break out again). UNION, not UNION ALL, so
+// a parent link that loops still ends. Called under meetingMu.
+func (m *Manager) familyBurst(id string) int {
+	var n int
+	m.db.QueryRow(`WITH RECURSIVE
+		up(id, parent) AS (SELECT id, parent FROM meetings WHERE id=?
+			UNION SELECT p.id, p.parent FROM meetings p JOIN up ON p.id=up.parent),
+		fam(id) AS (SELECT id FROM up WHERE parent=''
+			UNION SELECT c.id FROM meetings c JOIN fam ON c.parent=fam.id)
+		SELECT COUNT(*) FROM meeting_posts WHERE meeting IN (SELECT id FROM fam UNION SELECT ?)
+			AND author LIKE 'claude:thread:%' AND ts>=?`, id, id, ts(time.Now().Add(-meetingBurstSpan))).Scan(&n)
+	return n
+}
+
+// closeBreakouts closes every open breakout under a room that just closed, at
+// any depth: left open, they kept waking their members and their own close
+// had no open room to post back to. Each gets the hub's note in its file and
+// wakes no one. Called under meetingMu.
+func (m *Manager) closeBreakouts(id string) {
+	rows, err := m.db.Query(`SELECT id FROM meetings WHERE parent=? AND state='open'`, id)
+	if err != nil {
+		log.Printf("meeting %s: breakouts: %v", id, err)
+		return
+	}
+	var kids []string
+	for rows.Next() {
+		var k string
+		rows.Scan(&k)
+		kids = append(kids, k)
+	}
+	rows.Close()
+	for _, k := range kids {
+		now := ts(time.Now())
+		note := "The hub closed this breakout: the meeting it came from (" + id + ") closed. No more posts or wakes from it."
+		if _, err := m.db.Exec(`INSERT INTO meeting_posts (meeting, ts, author, text) VALUES (?,?,'hub',?)`, k, now, note); err != nil {
+			log.Printf("meeting %s: close breakout %s: %v", id, k, err)
+			continue
+		}
+		if _, err := m.db.Exec(`UPDATE meetings SET state='closed', closed_at=?, closed_by='hub' WHERE id=? AND state='open'`, now, k); err != nil {
+			log.Printf("meeting %s: close breakout %s: %v", id, k, err)
+			continue
+		}
+		log.Printf("meeting %s: closed by hub, its parent %s closed", k, id)
+		m.closeBreakouts(k)
+	}
 }
 
 // Meeting reads one whole: members, posts and the file.

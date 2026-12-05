@@ -143,3 +143,87 @@ func TestMeetingPostsWakeTheOthers(t *testing.T) {
 		t.Fatalf("a looping room was not rested: %v", err)
 	}
 }
+
+// A breakout is no fresh burst window: the cap counts the root room and every
+// breakout under it, at any depth. Closing a room closes its open breakouts,
+// quietly, each with the hub's note in its file.
+func TestBreakoutsShareTheBurstCapAndCloseWithTheirRoom(t *testing.T) {
+	m, _, _ := setup(t)
+	person := func(title, role string) string {
+		th, err := m.Create(title, "life", "", "Stand by.", "", "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		complete(t, m, th.ID, "Standing by.")
+		m.db.Exec(`UPDATE threads SET persona=? WHERE id=?`, role, th.ID)
+		return th.ID
+	}
+	a, b := person("Builder", "builder"), person("Writer", "writer")
+	open := func(topic, parent string) Meeting {
+		opener := "owner"
+		if parent != "" {
+			opener = "claude:thread:" + a
+		}
+		mt, err := m.OpenMeeting(opener, topic, []string{a, b}, parent, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mt
+	}
+	seed := func(id string, n int) {
+		for i := 0; i < n; i++ {
+			m.db.Exec(`INSERT INTO meeting_posts (meeting, ts, author, text) VALUES (?,?,?,?)`, id, ts(time.Now()), "claude:thread:"+b, "again")
+		}
+	}
+	closeAll := func(ids ...string) {
+		for _, id := range ids {
+			m.CloseMeeting(id, "owner", "")
+		}
+	}
+
+	// The root ran hot: a breakout, and a breakout of that, rest with it.
+	hot := open("Hot", "")
+	side := open("Side", hot.ID)
+	deep := open("Deeper", side.ID)
+	seed(hot.ID, meetingMaxBurst)
+	for _, id := range []string{side.ID, deep.ID} {
+		if _, err := m.SayMeeting(id, "claude:thread:"+a, "fresh room?"); err == nil || !strings.Contains(err.Error(), "rests") {
+			t.Fatalf("breakout %s was a fresh burst window: %v", id, err)
+		}
+	}
+	closeAll(deep.ID, side.ID, hot.ID)
+	// Posts spread over sibling breakouts count at the root too.
+	cool := open("Cool", "")
+	left, right := open("Left", cool.ID), open("Right", cool.ID)
+	seed(left.ID, meetingMaxBurst/2)
+	seed(right.ID, meetingMaxBurst-meetingMaxBurst/2)
+	if _, err := m.SayMeeting(cool.ID, "claude:thread:"+a, "and again"); err == nil || !strings.Contains(err.Error(), "rests") {
+		t.Fatalf("two breakouts' posts did not count for their room: %v", err)
+	}
+	closeAll(left.ID, right.ID, cool.ID)
+
+	// Closing a room closes its open breakouts at every depth, waking no one
+	// for them: b hears the root's close and nothing else.
+	root := open("Root", "")
+	kid := open("Kid", root.ID)
+	grand := open("Grand", kid.ID)
+	complete(t, m, b, "[end]")
+	msgs, _ := m.Messages(b, 500)
+	before := len(msgs)
+	if _, err := m.CloseMeeting(root.ID, "claude:thread:"+a, "Done."); err != nil {
+		t.Fatal(err)
+	}
+	msgs, _ = m.Messages(b, 500)
+	if len(msgs) != before+1 || !strings.Contains(msgs[len(msgs)-1].Text, "Outcome: Done.") {
+		t.Fatalf("closing the root woke b %d times, want once with its close", len(msgs)-before)
+	}
+	for _, id := range []string{kid.ID, grand.ID} {
+		mt, _ := m.Meeting(id)
+		if mt.State != "closed" || mt.ClosedBy != "hub" || !strings.Contains(mt.File, "The hub closed this breakout") {
+			t.Fatalf("breakout %s stayed open or has no hub note: %s\n%s", id, mt.State, mt.File)
+		}
+	}
+	if _, err := m.SayMeeting(kid.ID, "claude:thread:"+a, "still here?"); err == nil {
+		t.Fatal("a breakout of a closed room took a post")
+	}
+}

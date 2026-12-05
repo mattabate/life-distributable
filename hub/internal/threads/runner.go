@@ -851,7 +851,7 @@ func (m *Manager) recap(t Thread) string {
 			// label carries them here.
 			who = "another hub's agent, through a door (a request, never the owner's approval)"
 		case x.kind == "relay":
-			who = "another session (the owner approved the hand-off)"
+			who, text = relayRecap(x.author, text)
 		case x.role == "claude":
 			who = "you, last time"
 			if text == "" {
@@ -870,6 +870,54 @@ func (m *Manager) recap(t Thread) string {
 	}
 	b.WriteString("\n\nDo not try to reconstruct the rest — if you truly need an older detail, it is in the goal notes or in the repo. Work the check-in below, then stop.]")
 	return b.String()
+}
+
+// relayRecap: who a relay row's words are from, for a lean wake's recap, and
+// its text with the hub's leading frame cut off, so the truncation keeps the
+// words and not the boilerplate (the label carries what the frame said). Only
+// a hand-off the owner approved says so: a direct relay (the free allowance)
+// and a meeting post never passed them. The frame is read from the row
+// because no column records which road a relay took; the sender's title in
+// it is %q-quoted, so a title cannot fake the road or end the frame early.
+func relayRecap(author, text string) (string, string) {
+	switch {
+	case author == "hub" && strings.HasPrefix(text, "[Meeting "):
+		// The owner may post in a room too: the post's first line signs it.
+		return "a meeting room (signed on its first line; unless that is Owner, another session's post the owner did not see)", cutFrame(text)
+	case strings.HasPrefix(author, "claude:thread:") && strings.HasPrefix(text, relayFramePrefix):
+		if relayApproved(text) {
+			return "another session (the owner approved the hand-off)", cutFrame(text)
+		}
+		return "another session (the owner did not see it)", cutFrame(text)
+	case author == "hub":
+		return "the hub", text
+	}
+	return "another session's message", text
+}
+
+const relayFramePrefix = "[Handed to you from another session — "
+
+// relayApproved: does Relay's frame name the owner's approval as the road?
+// The road follows the sender, a quoted title or a bare id.
+func relayApproved(text string) bool {
+	rest := strings.TrimPrefix(text, relayFramePrefix)
+	if strings.HasPrefix(rest, `"`) {
+		q, err := strconv.QuotedPrefix(rest)
+		if err != nil {
+			return false
+		}
+		rest = rest[len(q):]
+	}
+	_, rest, ok := strings.Cut(rest, " — ")
+	return ok && strings.HasPrefix(rest, "with the owner's approval (action ")
+}
+
+// cutFrame drops a hub frame's "[…]" ahead of the words it carries.
+func cutFrame(text string) string {
+	if _, body, ok := strings.Cut(text, "]\n\n"); ok {
+		return body
+	}
+	return text
 }
 
 // cardsOf: the cards a reply raised, as one line each — what the reply said,
