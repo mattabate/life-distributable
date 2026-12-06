@@ -363,7 +363,7 @@ struct Composer: View {
         VStack(spacing: 0) {
             if let banner { banner }
             VStack(alignment: .leading, spacing: 8) {
-                if showAttachments, !attachments.isEmpty { AttachBar(draft: attachments, compact: true) }
+                if showAttachments, !attachments.isEmpty || !attachments.refused.isEmpty { AttachBar(draft: attachments, compact: true) }
                 macField
             }
             .padding(.top, 9).padding(.horizontal, 16).padding(.bottom, 6)
@@ -415,7 +415,7 @@ struct Composer: View {
 
     private var phoneBody: some View {
         VStack(spacing: 6) {
-            if showAttachments, !attachments.isEmpty { AttachBar(draft: attachments, compact: true).padding(.horizontal, 4) }
+            if showAttachments, !attachments.isEmpty || !attachments.refused.isEmpty { AttachBar(draft: attachments, compact: true).padding(.horizontal, 4) }
             HStack(alignment: .bottom, spacing: 8) {
                 AttachBar.Menu(draft: attachments).padding(.bottom, 2)
                 let hint = placeholder

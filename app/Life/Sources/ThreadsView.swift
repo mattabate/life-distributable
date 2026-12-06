@@ -128,8 +128,21 @@ struct ThreadsView: View {
             if let s = x.s, let base = x.base { rows.append((x.i, x.t, s, ([.speak, .wait].contains(s) ? base : s).rawValue, x.recs)) }
             else if person(x.t) { idle.append(x.t) }
         }
-        rows.sort { $0.rank != $1.rank ? $0.rank < $1.rank : $0.i < $1.i }
+        // Within a stack, the newest card first: an older one is often kept
+        // for a later day; threads.js newestCard.
+        let new_ = Dictionary(rows.map { ($0.t.id, newestCard($0.t)) }, uniquingKeysWith: { a, _ in a })
+        rows.sort {
+            if $0.rank != $1.rank { return $0.rank < $1.rank }
+            let a = new_[$0.t.id] ?? .distantPast, b = new_[$1.t.id] ?? .distantPast
+            return a != b ? a > b : $0.i < $1.i
+        }
         return (rows.map { ($0.t, $0.s, $0.recs) }, idle)
+    }
+    /// When the newest open card of a person (and their sub-sessions) was raised.
+    func newestCard(_ t: Thread) -> Date {
+        ([t] + subs(t)).compactMap(turn.bundleOf).flatMap { b in
+            b.actions.map(\.created_at) + b.asks.map(\.created_at) + (b.steps ?? []).map(\.created_at)
+        }.max() ?? .distantPast
     }
     /// A session another one started is a row on that one's card, whatever
     /// heading it would have had (the owner 2026-10-23 01:23: "2 little

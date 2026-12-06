@@ -2224,3 +2224,23 @@ Entry format:
 - For: everyone, most of all web-only installs (hub, console)
 - Fix: The hub now folds a typed decider code itself before checking it: uppercased, the six smart dashes (hyphen, non-breaking hyphen, figure dash, en dash, em dash, minus sign) turned into "-", and spaces dropped, as the phone already did. A code typed with a smart dash used to work on the phone and be refused as wrong on the console; the console now folds the same way before it stores or sends the code. Every armed code still hashes the same, since `decider-set.sh` only makes uppercase codes with plain dashes. `Decider.Arm` now takes only a code of `NewSecret`'s shape (four groups of five). Thanks @shivam-25 (#321).
 - How: same merge as add-0008, then `make check`, `make webcheck`, then `ops/hub.sh restart`. By hand: `hub/internal/actions/decider.go` (`normalizeDecider`, `deciderShape`, used by `Verify` and `Arm`), `decider_test.go`, `hub/internal/secrets/redact.go` (comment), `hub/internal/server/web/app.js` (`decider.norm`), `views/asks.js` (`deciderCheck`).
+
+## add-0362 · 2026-12-06 · An approval's trail line is written with its state
+- For: everyone (hub)
+- Fix: When a proposal was dismissed, reopened or finished running (done, failed), the hub wrote the new state and then, separately, the line in its trail. Something reading between the two could see a finished proposal with no "ran" line yet, which made `TestEventsAndBacklink` fail now and then (2 runs in 600). The trail line now goes in the same transaction as the state. Thanks to the outside tester who reported it by email.
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/actions/actions.go` (`eventStmt`, used by `move`, `run`'s nothing-to-run path and `finish`; `event` builds its row the same way).
+
+## add-0363 · 2026-12-06 · The app never saves a decider code the hub refuses
+- For: everyone using the phone or desktop app
+- Fix: When the Keychain held no decider code but the Settings box did, an Approve used the code in the box and saved it to the Keychain without checking it, so a mistyped or old code became the one every later Approve sent. The app now asks the hub first, as Settings' Save already did: a refused code is still sent once but is not saved, and the Settings row says why.
+- How: same merge as add-0008, then `make check`, then `make ship`. By hand: `app/Life/Sources/HubClient.swift` (`unlockDecider`, `checkDecider(code:)` before `DeciderKeychain.save`).
+
+## add-0364 · 2026-12-06 · The app takes a file up to 64 MB, and names one that is bigger
+- For: everyone using the phone or desktop app
+- Fix: The app read attached files only up to 16 MB and silently dropped larger ones, so a dropped screen recording just vanished. A file may now be as large as the hub's upload limit, 64 MB, and a bigger one is turned away by its size, without reading it, with a line under the message box naming the file and the limit and an x to dismiss it.
+- How: same merge as add-0008, then `make check`, then `make ship`. By hand: `app/Life/Sources/Attachments.swift` (`AttachedFile.over`, `AttachmentDraft.maxFile`, `refused`, `read(_:named:)` shared by the picker and drops, the refused lines in `AttachBar`), `NewThreadSheet.swift` (the composer shows the bar while a file is refused).
+
+## add-0365 · 2026-12-06 · On the Sessions list, the newest card goes first within a stack
+- For: everyone (console, phone, desktop)
+- Fix: Within one status (Your turn, Working and so on), people were listed in the hub's order. Now the person whose newest open card (an approval, an ask or a step, sub-sessions included) was raised most recently comes first, so a card kept for a later day sinks below fresh ones.
+- How: same merge as add-0008, then `make check` and `make webcheck`, then `ops/hub.sh restart` and `make ship`. By hand: `hub/internal/server/web/views/threads.js` (`newestCard`, the `rows` sort in `drawList`), `app/Life/Sources/ThreadsView.swift` (`newestCard`, the `ranked` sort).

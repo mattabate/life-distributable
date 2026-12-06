@@ -162,6 +162,32 @@ test("a person's row is the session with the highest own status, sorted by its p
   assert.deepEqual(rows, [['Eve', 'read', '#/sessions/read1'], ['Kim', 'work', '#/sessions/kim1']]);
 });
 
+test('within a stack, the person with the newest open card goes first', async () => {
+  cur = {
+    // Lee is first in the hub's order, but Mo's card (on Mo's sub-session) is newer.
+    team: [p('lee1', 'Lee', 'Pilot'), p('mo1', 'Mo', 'Scout'), p('nia1', 'Nia', 'Clerk')],
+    live: [{ id: 'mosub', title: 'Survey', status: 'idle', parent_id: 'mo1' }],
+    board: {
+      count: 3, for_you: { lee1: 1, mosub: 1, nia1: 1 }, first: {}, open: {}, todo: {},
+      home: { mosub: 'mo1' }, section: {}, pills: {},
+      sessions: [
+        { id: 'lee1', asks: [{ id: 'ask-a', title: 'Old one', kind: 'decision', created_at: '2026-01-01T09:00:00Z' }] },
+        { id: 'mosub', asks: [{ id: 'ask-b', title: 'New one', kind: 'decision', created_at: '2026-01-08T09:00:00Z' }] },
+        { id: 'nia1', asks: [{ id: 'ask-c', title: 'Middle', kind: 'decision', created_at: '2026-01-05T09:00:00Z' }] },
+      ],
+    },
+    recs: [],
+  };
+  try {
+    await drawList('', false);
+  } finally {
+    cur = first;
+  }
+  const html = el('list').innerHTML;
+  const rows = [...html.matchAll(/class="side-row st-(\w+)[^]*?class="side-t[^"]*" href="[^"]*">(\w+)</g)].map(m => [m[2], m[1]]);
+  assert.deepEqual(rows, [['Mo', 'turn'], ['Nia', 'turn'], ['Lee', 'turn']]);
+});
+
 test('recs sit under the reads and over Working', () => {
   assert.ok(SIDE_TIER.read < SIDE_TIER.recs);
   assert.ok(SIDE_TIER.recs < SIDE_TIER.work);
