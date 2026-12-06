@@ -347,8 +347,13 @@ final class HubClient {
             // A code sitting in the Settings box IS the code, whatever the
             // Keychain says: send it, and take this chance to save it, so a
             // pasted code is never refused as "missing decider code".
+            // Asked first, as Settings' Save is: a code the hub refuses is
+            // sent as it is but never saved, so it cannot become the stored
+            // one that every later Approve re-sends.
             let typed = decider
-            if DeciderKeychain.save(typed) {
+            if let c = try? await checkDecider(code: typed), c.armed, !c.ok {
+                deciderStatus = "the hub refuses the code in this box, so it was not saved. \(SettingsView.refusalAdvice(c))"
+            } else if DeciderKeychain.save(typed) {
                 deciderSaved = DeciderKeychain.exists()
                 if deciderSaved { decider = ""; deciderStatus = nil }
                 else { deciderStatus = "saved, but the Keychain cannot find it again — the pasted code was used" }

@@ -264,7 +264,8 @@ async function drawList(activeID, reuse) {
   const liveIDs = new Set(live.map(t => t.id));
   const ranked = live.concat(people.filter(t => !liveIDs.has(t.id))).map((t, i) => {
     const base = statusOf(t), st = pillOf(t, base), at = st === 'speak' || st === 'wait' ? base : st;
-    return { t, i, st, at, own: base ? SIDE_PICK[base] : 99, tier: at ? SIDE_TIER[at] : 99 };
+    const fresh = newestCard([t.id].concat(members[t.id] || []).map(id => bundles[id]));
+    return { t, i, st, at, own: base ? SIDE_PICK[base] : 99, tier: at ? SIDE_TIER[at] : 99, new: fresh };
   });
   // Each person once: their highest-status session by its own status (a
   // running one with a decision beats an idle one with a card to read), the
@@ -273,7 +274,9 @@ async function drawList(activeID, reuse) {
   ranked.sort((x, y) => x.own - y.own || x.i - y.i);
   const once = new Set();
   const firsts = ranked.filter(x => !once.has(who(x.t.id)) && once.add(who(x.t.id)));
-  const rows = firsts.filter(x => x.at).sort((x, y) => x.tier - y.tier || x.i - y.i);
+  // Within a stack, the newest card first: the newest are the ones the
+  // owner answers first, an older one is often kept for a later day.
+  const rows = firsts.filter(x => x.at).sort((x, y) => x.tier - y.tier || y.new - x.new || x.i - y.i);
   const idle = firsts.filter(x => !x.at && person(x.t)).map(x => x.t);
   paint(list, `
     <div class="side-top">Your team</div>
@@ -388,6 +391,14 @@ function sessionCards(bundle, floor) {
     return { id: a.id, title: a.title, tint };
   });
   return acts.concat(asks);
+}
+// When the newest open card of these bundles was raised (ms; 0 for none).
+function newestCard(bundles) {
+  let n = 0;
+  for (const b of bundles) {
+    for (const c of b ? [...(b.actions || []), ...(b.asks || []), ...(b.steps || [])] : []) n = Math.max(n, +new Date(c.created_at) || 0);
+  }
+  return n;
 }
 // "N MORE" OPENS THE REST IN PLACE (2026-10-18 00:43: "could be able to
 // expand to get to the previous action items"). Kept per session across the

@@ -19,6 +19,8 @@ struct AttachedFile: Identifiable, Sendable {
     let id = UUID()
     let name: String
     let data: Data
+    /// A file over `AttachmentDraft.maxFile`: its size, and no bytes read.
+    var over = 0
     var isPDF: Bool { name.lowercased().hasSuffix(".pdf") }
 }
 
@@ -42,6 +44,13 @@ final class AttachmentDraft {
     /// pick was still loading used to go without it and leave it in the
     /// emptied box.
     var loading = 0
+    /// Files turned away as too big, named under the strip until the next
+    /// send: a dropped one used to vanish without a word.
+    var refused: [AttachedFile] = []
+
+    /// The most one file may be: the hub's upload cap (obs.go postObs). It
+    /// was 16 MB here, under a minute of screen recording.
+    nonisolated static let maxFile = 64 << 20
 
     /// Nothing in the box and nothing on its way.
     var isEmpty: Bool { images.isEmpty && files.isEmpty && loading == 0 }
@@ -62,19 +71,33 @@ final class AttachmentDraft {
     func removeFile(at i: Int) { files.remove(at: i) }
 
     /// A picked file from the Files app (security-scoped URL): an image is a
-    /// picture like any other, anything else rides as a document. Up to 16 MB
-    /// — a year of bank statements is well under, and the tailnet link away
-    /// from home is slow.
+    /// picture like any other, anything else rides as a document. Up to
+    /// `maxFile`.
     func add(fileAt url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), data.count <= 16 << 20 else { return }
-        add(AttachedFile(name: url.lastPathComponent, data: data), picturesAsImages: true)
+        if let f = Self.read(url, named: nil) { add(f, picturesAsImages: true) }
+    }
+
+    /// A file's bytes and name, or its size alone when it is over `maxFile`
+    /// (never read whole: a long recording is gigabytes).
+    nonisolated static func read(_ url: URL, named: String?) -> AttachedFile? {
+        // The Files app names a dragged file without its extension; the
+        // copy it hands over keeps it.
+        var name = named ?? url.lastPathComponent
+        if (name as NSString).pathExtension.isEmpty, !url.pathExtension.isEmpty { name += "." + url.pathExtension }
+        if let n = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, n > maxFile {
+            return AttachedFile(name: name, data: Data(), over: n)
+        }
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        if data.count > maxFile { return AttachedFile(name: name, data: Data(), over: data.count) }
+        return AttachedFile(name: name, data: data)
     }
 
     /// A file that arrived by name (picked, dropped on the box, pasted from
     /// Finder): a picture joins the pictures, anything else stays a document.
     func add(_ file: AttachedFile, picturesAsImages: Bool) {
+        if file.over > 0 { refused.append(file); return }
         let ext = (file.name as NSString).pathExtension
         if picturesAsImages, let type = UTType(filenameExtension: ext), type.conforms(to: .image), let img = UIImage(data: file.data) {
             add(img)
@@ -128,8 +151,8 @@ final class AttachmentDraft {
         return !types.contains(UTType.utf8PlainText.identifier) && !types.contains(UTType.url.identifier)
     }
 
-    /// The bytes and the name of a dropped or pasted file, same 16 MB bound
-    /// as a picked one. The load starts before this returns (a drop's
+    /// The bytes and the name of a dropped or pasted file, same `maxFile`
+    /// bound as a picked one. The load starts before this returns (a drop's
     /// providers are only good inside the drop); `done` runs on the main
     /// actor, with nil when there was nothing to read.
     nonisolated static func loadFile(_ p: NSItemProvider, done: @escaping @MainActor @Sendable (AttachedFile?) -> Void) {
@@ -137,12 +160,7 @@ final class AttachmentDraft {
         let read: @Sendable (URL, String?) -> AttachedFile? = { url, named in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url), !data.isEmpty, data.count <= 16 << 20 else { return nil }
-            // The Files app names a dragged file without its extension; the
-            // copy it hands over keeps it.
-            var name = named ?? url.lastPathComponent
-            if (name as NSString).pathExtension.isEmpty, !url.pathExtension.isEmpty { name += "." + url.pathExtension }
-            return AttachedFile(name: name, data: data)
+            return Self.read(url, named: named)
         }
         if p.registeredTypeIdentifiers.contains(UTType.fileURL.identifier) {
             // Finder on the Mac: the file itself, where it lives.
@@ -219,7 +237,7 @@ final class AttachmentDraft {
         }
     }
 
-    func clear() { images = []; assetIDs = []; files = [] }
+    func clear() { images = []; assetIDs = []; files = []; refused = [] }
 }
 
 /// A document tile, the same square as a picture's thumbnail beside it: a
@@ -332,6 +350,18 @@ struct AttachBar: View {
                         }
                     }.padding(.vertical, 2)
                 }
+            }
+            // A file too big to send says so where it was dropped, instead of
+            // the drop doing nothing.
+            ForEach(draft.refused) { f in
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Text("\(f.name) is \(Fmt.bytes(f.over)); a file can be at most \(Fmt.bytes(AttachmentDraft.maxFile)).")
+                        .lineLimit(2)
+                    Button { draft.refused.removeAll { $0.id == f.id } } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).accessibilityLabel("Dismiss")
+                }
+                .font(.footnote).foregroundStyle(.secondary)
             }
             if !compact {
                 HStack {

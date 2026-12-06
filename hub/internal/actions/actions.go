@@ -1198,10 +1198,9 @@ func (q *Queue) move(id, from, to, event, via string) (Action, error) {
 	if a.State != from {
 		return a, fmt.Errorf("action is %s, not %s", a.State, from)
 	}
-	if _, err := q.setState(id, via, event, stmt(`UPDATE items SET state=?, updated_at=? WHERE id=? AND src='action'`, to, ts(time.Now().UTC()), id)); err != nil {
+	if _, err := q.setState(id, via, event, stmt(`UPDATE items SET state=?, updated_at=? WHERE id=? AND src='action'`, to, ts(time.Now().UTC()), id), eventStmt(id, event, via, "")); err != nil {
 		return Action{}, err
 	}
-	q.event(id, event, via, "")
 	return q.Get(id)
 }
 
@@ -1216,16 +1215,16 @@ func (q *Queue) run(id string) {
 	if a.ExecType == "none" {
 		to = "done"
 	}
-	claimed, err := q.setState(id, "hub", "", stmt(`UPDATE items SET state=?, updated_at=? WHERE id=? AND src='action' AND state='approved'`, to, ts(time.Now()), id))
+	var side []store.Stmt
+	if a.ExecType == "none" {
+		side = append(side, eventStmt(id, "ran", "hub", ""))
+	}
+	claimed, err := q.setState(id, "hub", "", stmt(`UPDATE items SET state=?, updated_at=? WHERE id=? AND src='action' AND state='approved'`, to, ts(time.Now()), id), side...)
 	if err != nil {
 		log.Printf("actions: run %s: %v", id, err)
 		return
 	}
-	if !claimed {
-		return
-	}
-	if a.ExecType == "none" {
-		q.event(id, "ran", "hub", "")
+	if !claimed || a.ExecType == "none" {
 		return
 	}
 	if a.ExecType == "relay" {
@@ -1260,18 +1259,20 @@ func (q *Queue) finish(id, res string, err error, cut bool) {
 		}
 	}
 	now := ts(time.Now())
+	// The trail's event is written with the state, in one transaction: written
+	// after it, a reader that saw "done" could find no "ran" yet (the
+	// intermittent TestEventsAndBacklink failure; 2 in 600 runs).
+	ev := eventStmt(id, "ran", "hub", truncate(res, 2000))
+	if err != nil {
+		ev = eventStmt(id, state, "hub", truncate(e, 2000))
+	}
 	if _, dbErr := q.setState(id, "hub", truncate(e, 2000),
 		stmt(`UPDATE items SET state=?, updated_at=? WHERE id=? AND src='action'`, state, now, id),
-		stmt(`UPDATE actions SET result=?, error=?, updated_at=? WHERE id=?`, truncate(res, 20000), e, now, id)); dbErr != nil {
+		stmt(`UPDATE actions SET result=?, error=?, updated_at=? WHERE id=?`, truncate(res, 20000), e, now, id), ev); dbErr != nil {
 		log.Printf("actions: finish %s: %v", id, dbErr)
 	}
-	if err != nil {
-		q.event(id, state, "hub", truncate(e, 2000))
-		if cut {
-			q.tellUncertain(id)
-		}
-	} else {
-		q.event(id, "ran", "hub", truncate(res, 2000))
+	if cut {
+		q.tellUncertain(id)
 	}
 }
 
@@ -1369,9 +1370,15 @@ func (q *Queue) Open() ([]store.Dated, error) {
 // event appends one audit line. Failures are logged, never returned: the
 // trail is a record of what happened, not a gate on it happening.
 func (q *Queue) event(id, event, actor, note string) {
-	if _, err := q.db.Exec(`INSERT INTO action_events (action_id, ts, event, actor, note) VALUES (?,?,?,?,?)`, id, ts(time.Now()), event, actor, note); err != nil {
+	s := eventStmt(id, event, actor, note)
+	if _, err := q.db.Exec(s.Q, s.Args...); err != nil {
 		log.Printf("actions: event %s %s: %v", id, event, err)
 	}
+}
+
+// eventStmt: one row of the trail, for a write that goes with a state move.
+func eventStmt(id, event, actor, note string) store.Stmt {
+	return stmt(`INSERT INTO action_events (action_id, ts, event, actor, note) VALUES (?,?,?,?,?)`, id, ts(time.Now()), event, actor, note)
 }
 
 // Events: the audit trail of one action, oldest first.
