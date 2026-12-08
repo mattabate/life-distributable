@@ -1276,3 +1276,88 @@ func TestShellTrustsOnlyItsOwnDirForGit(t *testing.T) {
 		t.Fatalf("got %q %v", out, err)
 	}
 }
+
+// Propose, decide and closeOrphans write their trail row in the state's own
+// transaction (#324): when the row cannot go in, the state does not move
+// either, so no reader ever sees approved, denied or uncertain without its
+// line.
+func TestNoStateMovesWithoutItsTrailRow(t *testing.T) {
+	q, ex, nf := setup(t)
+	block := func() {
+		if _, err := q.db.Exec(`CREATE TRIGGER no_trail BEFORE INSERT ON action_events BEGIN SELECT RAISE(ABORT, 'trail refused'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unblock := func() { q.db.Exec(`DROP TRIGGER no_trail`) }
+	count := func(q0 string, args ...any) int {
+		var n int
+		q.db.QueryRow(q0, args...).Scan(&n)
+		return n
+	}
+
+	// Propose, gated and ungated: no card, no run record.
+	block()
+	for _, p := range []Proposal{
+		{Kind: "delete", Title: "gated", ExecType: "shell", ExecPayload: json.RawMessage(`{"cmd":"rm x"}`)},
+		{Kind: "other", Title: "free", ExecType: "shell", ExecPayload: json.RawMessage(`{"cmd":"true"}`)},
+	} {
+		if _, err := q.Propose(p); err == nil {
+			t.Fatalf("%s: proposed with no trail", p.Title)
+		}
+	}
+	if n := count(`SELECT count(*) FROM items WHERE src='action'`) + count(`SELECT count(*) FROM actions`); n != 0 {
+		t.Fatalf("%d rows left by refused proposals", n)
+	}
+	unblock()
+
+	// An ungated proposal's approved line is there the moment the row is.
+	a, err := q.Propose(Proposal{Kind: "other", Title: "free", ExecType: "shell", ExecPayload: json.RawMessage(`{"cmd":"true"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM action_events WHERE action_id=? AND event IN ('proposed','approved')`, a.ID); n != 2 {
+		t.Fatalf("ungated trail rows %d", n)
+	}
+	waitState(t, q, a.ID, "done")
+
+	// decide: the card stays proposed.
+	g, err := q.Propose(Proposal{Kind: "delete", Title: "gated", ExecType: "shell", ExecPayload: json.RawMessage(`{"cmd":"rm y"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	block()
+	if _, err := q.Decide(g.ID, true, "app", "yes"); err == nil {
+		t.Fatal("decided with no trail")
+	}
+	if got, _ := q.Get(g.ID); got.State != "proposed" {
+		t.Fatalf("decide moved it to %s", got.State)
+	}
+
+	// closeOrphans: the row stays running for the next start, and no one is
+	// told it is uncertain.
+	if _, err := q.db.Exec(`UPDATE items SET state='running' WHERE id=?`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	q2 := New(q.db, ex, nf)
+	var told []Action
+	q2.TellUncertain(func(a Action) { told = append(told, a) })
+	if got, _ := q2.Get(a.ID); got.State != "running" || len(told) != 0 {
+		t.Fatalf("orphan moved to %s, told %d", got.State, len(told))
+	}
+
+	// Refused says when it could not record, and writes nothing for an id
+	// that names no action.
+	if err := q.Refused(g.ID, "web", false); err == nil {
+		t.Fatal("refusal lost silently")
+	}
+	unblock()
+	if err := q.Refused(g.ID, "web", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Refused("20990101-000000-deadbeef", "web", false); err == nil {
+		t.Fatal("unknown id: no error")
+	}
+	if n := count(`SELECT count(*) FROM action_events WHERE action_id='20990101-000000-deadbeef'`); n != 0 {
+		t.Fatalf("unknown id got %d rows", n)
+	}
+}

@@ -649,14 +649,17 @@ func (q *Queue) closeOrphans() {
 			}
 		}
 		now := ts(time.Now())
-		if _, err := q.setState(id, "hub", why,
+		moved, err := q.setState(id, "hub", why,
 			stmt(`UPDATE items SET state=?, updated_at=? WHERE id=? AND src='action' AND state='running'`, Uncertain, now, id),
-			stmt(`UPDATE actions SET error=?, updated_at=? WHERE id=?`, why, now, id)); err != nil {
+			stmt(`UPDATE actions SET error=?, updated_at=? WHERE id=?`, why, now, id),
+			eventStmt(id, Uncertain, "hub", why))
+		if err != nil {
 			log.Printf("actions: orphan %s: %v", id, err)
 			continue
 		}
-		q.event(id, Uncertain, "hub", why)
-		q.tellUncertain(id)
+		if moved {
+			q.tellUncertain(id)
+		}
 	}
 	sweepOutputs(time.Now().Add(-runTimeout - shellGrace))
 }
@@ -1037,13 +1040,25 @@ func (q *Queue) Propose(p Proposal) (Action, error) {
 	a.stamp()
 	// The item is the card; the run record keeps the proposal whole (its own
 	// state and decision are the record as filed, never updated).
+	// The trail's rows go in the same transaction as the row, so a reader
+	// never sees approved before its approved line.
+	side := []store.Stmt{
+		stmt(`INSERT INTO actions (id,created_at,updated_at,project,kind,title,detail,gated,exec_type,exec_payload,state,decided_at,decided_via,thread_id,run_id,message_id,source)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			a.ID, ts(a.CreatedAt), ts(a.UpdatedAt), a.Project, a.Kind, a.Title, a.Detail, b2i(a.Gated), a.ExecType, string(a.ExecPayload), a.State, tsp(a.DecidedAt), a.DecidedVia, nullStr(a.ThreadID), a.RunID, a.MessageID, a.Source),
+		eventStmt(a.ID, "proposed", a.Source, ""),
+	}
+	switch {
+	case standing != "":
+		side = append(side, eventStmt(a.ID, "approved", "standing", standing))
+	case !gated:
+		side = append(side, eventStmt(a.ID, "approved", "auto", "ungated"))
+	}
 	_, err := q.setState(a.ID, a.Source, "",
 		stmt(`INSERT INTO items (id,src,created_at,updated_at,title,detail,kind,state,thread_id,run_id,message_id,source,resolved_at,resolved_by)
 		VALUES (?,'action',?,?,?,?,?,?,?,?,?,?,?,?)`,
 			a.ID, ts(a.CreatedAt), ts(a.UpdatedAt), a.Title, a.Detail, a.Kind, a.State, nullStr(a.ThreadID), a.RunID, a.MessageID, a.Source, tsp(a.DecidedAt), nullStr(a.DecidedVia)),
-		stmt(`INSERT INTO actions (id,created_at,updated_at,project,kind,title,detail,gated,exec_type,exec_payload,state,decided_at,decided_via,thread_id,run_id,message_id,source)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			a.ID, ts(a.CreatedAt), ts(a.UpdatedAt), a.Project, a.Kind, a.Title, a.Detail, b2i(a.Gated), a.ExecType, string(a.ExecPayload), a.State, tsp(a.DecidedAt), a.DecidedVia, nullStr(a.ThreadID), a.RunID, a.MessageID, a.Source))
+		side...)
 	if relayLocked {
 		// The row is in, so the next count sees it.
 		relayMu.Unlock()
@@ -1051,13 +1066,6 @@ func (q *Queue) Propose(p Proposal) (Action, error) {
 	}
 	if err != nil {
 		return Action{}, err
-	}
-	q.event(a.ID, "proposed", a.Source, "")
-	switch {
-	case standing != "":
-		q.event(a.ID, "approved", "standing", standing)
-	case !gated:
-		q.event(a.ID, "approved", "auto", "ungated")
 	}
 	if gated && standing == "" {
 		if q.nfy != nil {
@@ -1150,12 +1158,12 @@ func (q *Queue) decide(id string, approve bool, via, note string, relay bool) (A
 	}
 	now := time.Now().UTC()
 	note = strings.TrimSpace(note)
-	_, err = q.setState(id, via, note, stmt(`UPDATE items SET state=?, resolved_at=?, resolved_by=?, resolution=?, updated_at=? WHERE id=? AND src='action'`, state, ts(now), via, note, ts(now), id))
+	_, err = q.setState(id, via, note, stmt(`UPDATE items SET state=?, resolved_at=?, resolved_by=?, resolution=?, updated_at=? WHERE id=? AND src='action'`, state, ts(now), via, note, ts(now), id),
+		eventStmt(id, state, via, note))
 	q.mu.Unlock()
 	if err != nil {
 		return Action{}, err
 	}
-	q.event(id, state, via, note)
 	if approve {
 		go q.run(id)
 	}
@@ -1367,8 +1375,10 @@ func (q *Queue) Open() ([]store.Dated, error) {
 	return out, nil
 }
 
-// event appends one audit line. Failures are logged, never returned: the
-// trail is a record of what happened, not a gate on it happening.
+// event appends one audit line that goes with no state move. Failures are
+// logged, never returned. A line that records a state move is eventStmt in
+// the move's own transaction instead: if it cannot be written, the state
+// does not move either.
 func (q *Queue) event(id, event, actor, note string) {
 	s := eventStmt(id, event, actor, note)
 	if _, err := q.db.Exec(s.Q, s.Args...); err != nil {
