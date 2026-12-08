@@ -47,7 +47,7 @@ func TestDropReachesOnlyTheRole(t *testing.T) {
 		s.ServeHTTP(w, r)
 		return w
 	}
-	one := map[string]string{"page": "jpegbytes"}
+	one := map[string]string{"page": jpegPage}
 	// Closed until hub.json names the role it files into: no door, no key.
 	if w := send(drop, one); w.Code != 404 {
 		t.Fatal("closed door:", w.Code, w.Body.String())
@@ -72,16 +72,28 @@ func TestDropReachesOnlyTheRole(t *testing.T) {
 	if w := send(drop, map[string]string{"note": "no picture"}); w.Code != 400 {
 		t.Error("no page:", w.Code)
 	}
-	if w := send(drop, map[string]string{"page": "x", "extra": "y"}); w.Code != 400 {
+	if w := send(drop, map[string]string{"page": jpegPage, "extra": "y"}); w.Code != 400 {
 		t.Error("unknown part:", w.Code)
 	}
-	w := send(drop, map[string]string{"page": "p1", "page2": "p2", "voice": "m4a", "note": "  lunch with\nSam "})
+	// Each part is what its bytes say, or 400 (life-distributable#326).
+	for _, bad := range []map[string]string{{"page": "jpegbytes"}, {"page": "GIF89a"}, {"page": jpegPage, "voice": "notaudio"}} {
+		if w := send(drop, bad); w.Code != 400 {
+			t.Errorf("%q: %d, want 400", bad, w.Code)
+		}
+	}
+	w := send(drop, map[string]string{"page": jpegPage, "page2": heicPage, "voice": m4aVoice, "note": "  lunch with\nSam "})
 	if w.Code != 202 || !strings.Contains(w.Body.String(), `"thread_id":"`+staff+`"`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	got := s.do(t, "GET", "/api/v1/threads/"+staff+"/messages", nil).Body.String()
 	if !strings.Contains(got, "2 pictures") || !strings.Contains(got, "My voice note: lunch with Sam") || strings.Count(got, "sha256/") < 3 {
 		t.Fatal("the role's chat:", got)
+	}
+	// A HEIC page keeps .heic, so the runner tells the session to convert it.
+	for _, ext := range []string{".jpg\"", ".heic\"", ".m4a\""} {
+		if !strings.Contains(got, ext) {
+			t.Errorf("no %s ref in the role's chat: %s", ext, got)
+		}
 	}
 	if strings.Contains(s.do(t, "GET", "/api/v1/threads/"+other+"/messages", nil).Body.String(), "Scan app") {
 		t.Fatal("the drop reached another session")
@@ -140,6 +152,11 @@ func TestDropMeterCaps(t *testing.T) {
 	if m.take(now) == nil {
 		t.Fatal("31st drop in an hour taken")
 	}
+	// A slot given back is free again (life-distributable#327).
+	m.give(now)
+	if err := m.take(now); err != nil {
+		t.Fatal("after a slot was given back:", err)
+	}
 	if err := m.take(now.Add(61 * time.Minute)); err != nil {
 		t.Fatal("an hour later:", err)
 	}
@@ -154,6 +171,31 @@ func TestDropMeterCaps(t *testing.T) {
 	}
 }
 
+// The first bytes of each kind of part the door takes.
+const (
+	jpegPage = "\xff\xd8\xff\xe0 a receipt"
+	heicPage = "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
+	m4aVoice = "\x00\x00\x00\x1cftypM4A \x00\x00\x00\x00M4A mp42isom"
+)
+
+func TestDropKind(t *testing.T) {
+	for _, c := range []struct{ part, head, want string }{
+		{"page", jpegPage, "jpg"},
+		{"page", "\x89PNG\r\n\x1a\n....", "png"},
+		{"page", heicPage, "heic"},
+		{"page", "\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00", "heic"},
+		{"page", "\x00\x00\x00\x18ftypavif\x00\x00\x00\x00", ""},
+		{"page", m4aVoice, ""},
+		{"page", "\xff\xd8", ""},
+		{"voice", m4aVoice, "m4a"},
+		{"voice", jpegPage, ""},
+	} {
+		if got := dropKind(c.part, []byte(c.head)); got != c.want {
+			t.Errorf("%s %q: %q, want %q", c.part, c.head, got, c.want)
+		}
+	}
+}
+
 // A drop under way stops at the day's cap; a role with no session uses no
 // slot; the note cannot pass for one of the hub's bracketed notes.
 func TestDropCapsAndNote(t *testing.T) {
@@ -161,11 +203,15 @@ func TestDropCapsAndNote(t *testing.T) {
 	s.thr.BlobPath = s.obs.BlobPath
 	s.cfg.DropPersona = threads.PersonaStaff
 	drop := DropToken(s.token, 0)
-	send := func(note string) *httptest.ResponseRecorder {
+	scan := []string{jpegPage + " one", jpegPage + " two"}
+	send := func(note string, pages ...string) *httptest.ResponseRecorder {
+		if len(pages) == 0 {
+			pages = scan
+		}
 		var b bytes.Buffer
 		mw := multipart.NewWriter(&b)
-		for _, p := range []string{"one", "two"} {
-			fw, _ := mw.CreateFormFile("page", p)
+		for _, p := range pages {
+			fw, _ := mw.CreateFormFile("page", "page")
 			fw.Write([]byte(p))
 		}
 		mw.WriteField("note", note)
@@ -192,8 +238,21 @@ func TestDropCapsAndNote(t *testing.T) {
 	if !strings.Contains(got, "tea) (The owner typed this") || strings.Contains(got, "[The owner") {
 		t.Fatal("the note's brackets:", got)
 	}
+
+	// A scan sent again counts its bytes once, and a refused drop gives its
+	// slot back (life-distributable#327).
+	if w := send("again"); w.Code != 202 {
+		t.Fatal("the same scan again:", w.Code, w.Body.String())
+	}
+	if want := int64(len(scan[0]) + len(scan[1])); s.drops.bytes != want || len(s.drops.times) != 2 {
+		t.Fatalf("two sends of one scan: %d bytes (want %d), %d drops", s.drops.bytes, want, len(s.drops.times))
+	}
+	if w := send("x", "not a picture"); w.Code != 400 || len(s.drops.times) != 2 {
+		t.Fatalf("a 400 (%d) left %d drops this hour, want 2", w.Code, len(s.drops.times))
+	}
+
 	s.drops.bytes = dropBytesByDay - 3
-	if w := send("x"); w.Code != 429 {
+	if w := send("x", jpegPage+" a new scan"); w.Code != 429 {
 		t.Fatal("past the day's bytes mid-drop:", w.Code, w.Body.String())
 	}
 }

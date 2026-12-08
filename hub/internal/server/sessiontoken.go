@@ -43,7 +43,7 @@ func DoorToken(hubToken, name string, gen int) string {
 
 // doorKey: the open door a request's key proves ("" = none).
 func (s *Server) doorKey(r *http.Request) string {
-	rest, ok := strings.CutPrefix(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), doorTokenPrefix)
+	rest, ok := strings.CutPrefix(headerToken(r), doorTokenPrefix)
 	name, _, cut := strings.Cut(rest, ".")
 	d, open := s.cfg.Doors[name]
 	if !ok || !cut || !open || d.Gen < 1 {
@@ -68,7 +68,7 @@ func DropToken(hubToken string, gen int) string {
 }
 
 func (s *Server) dropAuthorized(r *http.Request) bool {
-	got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	got := headerToken(r)
 	return got != "" && hmac.Equal([]byte(got), []byte(DropToken(s.token, s.cfg.DropGen)))
 }
 
@@ -144,12 +144,24 @@ func browserWho(hubToken string, gen int, tok string, now time.Time) (string, bo
 	return who, true
 }
 
+// headerToken: the token in a request's Authorization header, never its
+// cookie ("" for none). The door and drop keys are read only from here. The
+// scheme is case-insensitive (RFC 7235), so "bearer <token>" reads the same;
+// the token itself still matches exactly.
+func headerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) >= 7 && strings.EqualFold(h[:7], "Bearer ") {
+		return h[7:]
+	}
+	return h
+}
+
 // bearer is the token a request carries: its Authorization header, or the
 // one its cookie stands for (the hub token for the owner's, a session's
 // token for a session's). A cookie holding a raw token opens nothing here;
 // index swaps an old one for a browser token (legacyCookieUntil).
 func (s *Server) bearer(r *http.Request) string {
-	if got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "); got != "" {
+	if got := headerToken(r); got != "" {
 		return got
 	}
 	c, err := r.Cookie("life_token")

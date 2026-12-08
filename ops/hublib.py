@@ -11,12 +11,13 @@ lives in one place:
                 Bearer; TLS VERIFIED (the ts.net cert
                 is publicly trusted — no CERT_NONE anywhere).
   life.db       read-only (`mode=ro`); writes go through the hub.
-  Eastern time  ET / now_et() / today_et() — never a fixed -4h offset.
+  hub time      ET / now_et() / today_et(), in hub.json `time_zone` (the
+                names are historical); never a fixed -4h offset.
   prices        hub/internal/spend/prices.json, the table the hub embeds.
 
     import hublib
     hublib.call("GET", "/api/v1/goals")          # JSON in, JSON out
-    hublib.today_et()                            # date in America/New_York
+    hublib.today_et()                            # date in the hub's time_zone
     hublib.db().execute("select …")              # read-only life.db
     hublib.gh("GET", "/repos/o/r")               # (status, payload)
 
@@ -101,7 +102,7 @@ def call(method, path, body=None, timeout=30):
     return json.loads(out.decode() or "null")
 
 
-# --- time: Eastern, DST-correct ---------------------------------------------
+# --- time: the hub's zone, DST-correct --------------------------------------
 
 def _zone():
     """hub.json `time_zone`, the hub's own wall clock (#55); empty = the
@@ -132,7 +133,7 @@ def today_et():
 
 
 def et(ts):
-    """An ISO timestamp (or datetime) as an aware Eastern datetime."""
+    """An ISO timestamp (or datetime) as an aware datetime in the hub's zone."""
     if isinstance(ts, str):
         ts = _dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
     if ts.tzinfo is None:

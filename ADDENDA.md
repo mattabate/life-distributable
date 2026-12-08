@@ -2244,3 +2244,38 @@ Entry format:
 - For: everyone (console, phone, desktop)
 - Fix: Within one status (Your turn, Working and so on), people were listed in the hub's order. Now the person whose newest open card (an approval, an ask or a step, sub-sessions included) was raised most recently comes first, so a card kept for a later day sinks below fresh ones.
 - How: same merge as add-0008, then `make check` and `make webcheck`, then `ops/hub.sh restart` and `make ship`. By hand: `hub/internal/server/web/views/threads.js` (`newestCard`, the `rows` sort in `drawList`), `app/Life/Sources/ThreadsView.swift` (`newestCard`, the `ranked` sort).
+
+## add-0366 · 2026-12-08 · Pasted hub keys and more vendor keys are redacted from chats
+- For: everyone (hub)
+- Fix: The hub redacts a credential pasted into a chat or printed by a tool before storing it, but it had no shape for its own other keys (a linked hub's door key `d1.`, the phone scanner's drop key `p1.`, the console's browser cookie `b1.`) nor for several vendor keys the egress guard already knew: Stripe secret and restricted keys, Slack app tokens (`xapp-`), Hugging Face, GitLab, xAI, Groq, npm, PyPI, DigitalOcean, Slack and Discord webhooks and Telegram bot tokens. A pasted one was stored whole, where any session could read it back. Each now has a shape, and the next start rescans stored chat once for them. A key found that way should still be rotated: backups made before hold the old text. Setting up a link (add-0331's doors and links): the owner writes the other hub's guest key into `ops/secrets/link-<name>` themselves, in their own Terminal, since a key pasted into a chat now reaches the session as a label. Thanks @Swarneil1905 (#325) and @bjfultn (#331).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/secrets/redact.go` (the new rows in `shapes`), `redact_test.go`, `hub/internal/threads/scrub.go` (`scrubKey` to `secrets_scrubbed:3`, the GLOB pre-filter's new prefixes), `scrub_test.go` (`TestScrubStoredHubKeys`).
+
+## add-0367 · 2026-12-08 · "bearer" in lowercase is a bearer token
+- For: everyone (hub)
+- Fix: The hub only stripped a literal `Bearer ` from the Authorization header, so a hand-written request sending `bearer <token>` got a 401, and the console cookie was never tried for it. The scheme is now case-insensitive, as the HTTP spec says; the token itself still has to match exactly. Every client in the repo already sent `Bearer`, so only hand-written and third-party callers notice. Thanks @bjfultn (#329).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/server/sessiontoken.go` (`headerToken`, used by `doorKey`, `dropAuthorized` and `bearer`), `server_test.go` (`TestAuth` rows).
+
+## add-0368 · 2026-12-08 · A stride cadence takes plain digits only
+- For: everyone (hub)
+- Fix: `every+5d`, `every-5d` and `every05d` were all read as a 5-day stride, so a card said "every 5 days" while the stored cadence was a string nothing else in the grammar would accept. The number between `every` and `d` must now be 1 to 365 written plainly, with no sign, space or leading zero; anything else is not a cadence. A schedule already stored in such a form stops being one after the upgrade: set any such schedule again in the plain form (`every5d`). Thanks @bjfultn (#330).
+- How: same merge as add-0008, then `make check`. By hand: `hub/internal/cadence/cadence.go` (`StrideDays`), `cadence_test.go` (`TestKinds` rows).
+
+## add-0369 · 2026-12-08 · A session's reply never rewords a card it raised itself
+- For: everyone (hub)
+- Fix: When a session's reply made a read card, the hub reworded the chat's newest open read card instead if the two shared enough words, to keep one card per topic. That also caught cards a session had raised on purpose with `lifectl ask add`: two cards on different topics in one chat can share many words, so a reply could overwrite a brief's title, spoken line and detail. Now only a card the hub itself made from an earlier reply is ever reworded; one a session raised stands. Reply cards made before the upgrade carry no such mark, so the first reply after it may stand beside one instead of rewording it, once.
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/threads/runner.go` (`replySource`, set on a reply-minted card in `finishTurn`, checked in `updateCard`), `runner_test.go` (`TestReplyNeverRewordsARaisedCard`).
+
+## add-0370 · 2026-12-08 · Drop door pages keep their real format
+- For: owners using the drop door (add-0357)
+- Fix: Every page sent through the drop door was saved as a .jpg whatever it held, so a HEIC photo, the iPhone camera's own format, reached the session under the wrong name and was neither opened nor converted. The hub now reads each part's first bytes: a page is stored as JPEG, PNG or HEIC to match, and a voice note only if it is an MP4 container (m4a). Anything else is refused with a 400, so a broken upload no longer files as a picture. Thanks @Swarneil1905 (#326).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/server/drop.go` (`dropKind`, `dropPart`), `drop_test.go` (`TestDropKind`, `TestDropReachesOnlyTheRole`), `shared/api.md` (the drop section).
+
+## add-0371 · 2026-12-08 · The drop door's limits count only what they guard against
+- For: owners using the drop door (add-0357)
+- Fix: Sending the same scan again counted its bytes against the day's 500 MB again, though the hub stores identical files once, and every attempt used one of the hour's 30 drops, even one cut off or refused, so a phone retrying a bad upload could shut the door for an hour. Only bytes new to the disk now count toward the day, and a drop's slot in the hour is used only when it reaches the chat. Thanks @Swarneil1905 (#327).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/obs/obs.go` (`PutBlobNew`; `PutBlob` wraps it), `hub/internal/server/drop.go` (`dropMeter.give`, the deferred give-back in `postDrop`), `drop_test.go` (`TestDropCapsAndNote`, `TestDropMeterCaps`), `shared/api.md`.
+
+## add-0372 · 2026-12-08 · The spend caps name the hub's own midnight
+- For: everyone (hub)
+- Fix: When the fable day cap or the daily budget paused things, the note on the card, in the log and on the Sessions list said "until midnight ET" on every hub, though the day turns at hub.json's `time_zone`, so a hub set to Chicago or UTC named the wrong hour. The note now names the zone's own midnight ("midnight CST", "midnight UTC", or plain "midnight" for a zone with no letter abbreviation), and the `lifectl prompt --on` help and the API docs say "the hub's time zone". When the caps lift is unchanged. Thanks @Swarneil1905 (#328).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/store/ids.go` (`Midnight`), `hub/internal/budget/budget.go` (`Guard.Midnight`, `fableNote`), `hub/internal/server/sessions.go`, `hub/cmd/lifectl/main.go`, `shared/api.md`, with tests in `store/ids_test.go` and `budget/budget_test.go`.

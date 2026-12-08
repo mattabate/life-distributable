@@ -56,7 +56,28 @@ var shapes = []struct {
 	{regexp.MustCompile(`\bxox[baprs]-[0-9A-Za-z-]{10,}`), "[redacted Slack token]", nil},
 	{regexp.MustCompile(`\btskey-[a-z]+-[0-9A-Za-z-]{10,}`), "[redacted Tailscale key]", nil},
 	{regexp.MustCompile(`\bK00[0-9A-Za-z/+]{28}\b`), "[redacted B2 key]", nil},
+	// The rest of the egress guard's vendor rows, at the same lengths
+	// (Stripe, the Slack app token and Hugging Face were missing here).
+	{regexp.MustCompile(`\b[rs]k_(live|test)_[A-Za-z0-9]{16,}`), "[redacted Stripe key]", nil},
+	{regexp.MustCompile(`\bxapp-[0-9]+-[A-Za-z0-9-]{10,}`), "[redacted Slack token]", nil},
+	{regexp.MustCompile(`\bhf_[A-Za-z0-9]{34}\b`), "[redacted Hugging Face token]", nil},
+	{regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20}`), "[redacted GitLab token]", nil},
+	{regexp.MustCompile(`\bxai-[A-Za-z0-9]{80}`), "[redacted xAI key]", nil},
+	{regexp.MustCompile(`\bgsk_[A-Za-z0-9]{52}`), "[redacted Groq key]", nil},
+	{regexp.MustCompile(`\bnpm_[A-Za-z0-9]{36}\b`), "[redacted npm token]", nil},
+	{regexp.MustCompile(`\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}`), "[redacted PyPI token]", nil},
+	{regexp.MustCompile(`\bdo[opr]_v1_[0-9a-f]{64}\b`), "[redacted DigitalOcean token]", nil},
+	{regexp.MustCompile(`hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]{20,}`), "[redacted Slack webhook]", nil},
+	{regexp.MustCompile(`discord(app)?\.com/api/webhooks/[0-9]{15,}/[\w-]{60,}`), "[redacted Discord webhook]", nil},
+	{regexp.MustCompile(`\b[0-9]{8,10}:AA[A-Za-z0-9_-]{33}\b`), "[redacted Telegram bot token]", nil},
 	{regexp.MustCompile(`\bs1\.[A-Za-z0-9_-]{4,}\.[0-9a-f]{32,}`), "[redacted session token]", nil},
+	// The hub's other keys (server/sessiontoken.go), each ending in its HMAC
+	// in 64 hex: a linked hub's door key, the phone scanner's drop key, the
+	// console's cookie. None is meant to reach a session, so a pasted one is
+	// the only way in.
+	{regexp.MustCompile(`\bd1\.[a-z][a-z0-9-]{0,31}\.[0-9a-f]{64}\b`), "[redacted door key]", nil},
+	{regexp.MustCompile(`\bp1\.[0-9a-f]{64}\b`), "[redacted drop key]", nil},
+	{regexp.MustCompile(`\bb1\.[0-9]{9,}\.[A-Za-z0-9._-]*\.[0-9a-f]{64}\b`), "[redacted browser token]", nil},
 	// The decider code (actions.NewSecret): four groups of five from its
 	// alphabet, with the dashes a phone keyboard may turn the hyphen into.
 	// Uppercase always; any other case only with a digit in it, since the

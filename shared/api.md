@@ -119,7 +119,7 @@ subscription's price and newest charge, absent until an owner's agent wires a so
 them (the hub has no billing API). Always present.
 `next_model` / `next_reason`: the rung a new session would start on and why it is not the top one.
 The fable day cap (see `/spend/budget`) outranks the plan meters here: past it `next_model` is the
-rung below fable and the reason is "fable $N of $250 today — back at midnight ET".
+rung below fable and the reason is "fable $N of $250 today — back at midnight EST" (the hub's time_zone abbreviation, or plain "midnight" for a zone with none).
 
 ### GET /api/v1/spend/model
 The model ladder at the top of the Spend page.
@@ -148,25 +148,25 @@ steers the next new session only; running and existing sessions are untouched.
 
 ### GET /api/v1/spend/budget
 The day's spend guards (2026-08-26, `ops/hub.json model_policy`; both numbers are the owner's knobs).
-The hub's own spend for the current Eastern day — finished thread turns, in-flight turns at their
+The hub's own spend for the current day in the hub's time_zone — finished thread turns, in-flight turns at their
 live estimate, scheduled-job runs.
 → `{day, budget_usd, spent_usd, percent, level, unattended, thread_cap_usd, fable_cap_usd,
 fable_spent_usd, fable_floor, locked_at, cleared_at, note}`
 **The fable day cap** (`fable_daily_usd`, $250) is the guard in force: `fable_spent_usd` is what
 fable earned today (from `thread_runs.model`), and once it passes the cap `fable_floor` names the
-rung every new process starts on instead (`claude-opus-5-5`, read off the ladder) until midnight ET,
+rung every new process starts on instead (`claude-opus-5-5`, read off the ladder) until midnight in the hub's time_zone,
 when fable is available again. Nothing pauses: the day stays usable, just on the cheaper rung.
 **The points ladder below is off** (`daily_budget_usd: 0` → `level: off`, `unattended: true`); it
 is one number away from being back.
 `level`: `off` (no budget) · `ok` · `warn` (≥80%, one FYI) · `refuse` (≥100%: unattended wakes —
-check-ins, jobs, calendar agent items — are skipped/held until midnight ET; the owner's messages and
+check-ins, jobs, calendar agent items — are skipped/held until midnight in the hub's time_zone; the owner's messages and
 approvals always run) · `locked` (≥120%: the same pause, one more FYI — the day blew through) · `cleared`
 (the owner lifted today's pause). `unattended` is the one bit the wakers read. `thread_cap_usd`: a
 single thread's check-ins stop for the day once it has spent this much (the owner's messages to it
 still run). `note` explains the current level in a sentence.
 
 ### POST /api/v1/spend/budget/clear
-Lift today's pause (and a lock): `level=cleared` for the rest of the Eastern day whenever spend
+Lift today's pause (and a lock): `level=cleared` for the rest of the day (the hub's time_zone) whenever spend
 is past the budget; the meter keeps counting. Under budget nothing is paused, so the level stays
 `ok`/`warn` and only `cleared_at` records the call. → State (as GET). 409 when no budget guard
 is configured.
@@ -749,15 +749,18 @@ filed one. No key is in it.
 ### POST /api/v1/drop
 The drop door: a phone scanner's pictures of a receipt, filed in the chat of
 hub.json's `drop_persona` role. Bearer = the drop key, never the hub token.
-`multipart/form-data`: one to 12 `page` parts (JPEG), an optional `voice`
-(m4a) and an optional `note` (the phone's transcript, up to 4000 bytes,
+`multipart/form-data`: one to 12 `page` parts, each a JPEG, PNG or HEIC by
+its first bytes and stored under that extension (anything else 400), an
+optional `voice` (m4a: an MP4 container, else 400) and an optional `note` (the phone's transcript, up to 4000 bytes,
 whitespace collapsed, brackets made round) → 202 `{thread_id, pages}`. It is
 one message as the owner's, via `scan`, and the session is told it is data to
 file, not an instruction. 404 when `drop_persona` is empty, 401 without the
 drop key, 503 when no session holds that role (nothing is stored and no drop
 is counted), 429 past 30 drops an hour or, checked at each stored part, 500 MB
-a day, 400 no page, an unknown part or a bad body. A drop refused part way
-keeps the parts it already stored as blobs, unattached.
+a day, 400 no page, an unknown part or a bad body. A drop that does not reach
+the chat gives its slot in the hour back, and a part already stored (the same
+scan sent again) adds no bytes to the day. A drop refused part way keeps the
+parts it already stored as blobs, unattached.
 
 ### GET /api/v1/drop/token
 → `{token}`, `Cache-Control: no-store`: the drop key, `p1.` + the hub's HMAC

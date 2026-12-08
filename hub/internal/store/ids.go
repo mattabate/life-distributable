@@ -87,6 +87,19 @@ func Day(t time.Time) string { return t.In(Eastern).Format("2006-01-02") }
 // grid; only work with no time of its own goes in the all-day band.
 func Clock(t time.Time) string { return t.In(Eastern).Format("15:04") }
 
+// Midnight names when the day of t (in its own zone, the hub's: pass
+// t.In(Eastern)) turns over, in words for a note: "midnight EST", "midnight
+// PST", "midnight UTC", or plain "midnight" for a zone with no abbreviation
+// (Go writes those as "-03"). A day cap's note had said "midnight ET" on
+// every hub, whatever its time_zone (#328).
+func Midnight(t time.Time) string {
+	z := t.Format("MST")
+	if z == "" || z[0] == '+' || z[0] == '-' {
+		return "midnight"
+	}
+	return "midnight " + z
+}
+
 // Eastern is the hub's one wall clock. Every day boundary — calendar items,
 // review dates, "today" — used to be time.Local, which is right only while
 // the Mac's zone is Eastern; UseZone pins time.Local at start-up so that

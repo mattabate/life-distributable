@@ -43,6 +43,16 @@ func TestUseZoneMovesTheDayBoundary(t *testing.T) {
 	if Day(at) != "2026-08-26" || Clock(at) != "22:00" || time.Now().Location() != la {
 		t.Fatalf("Day %s Clock %s Local %s", Day(at), Clock(at), time.Now().Location())
 	}
+	// A note says the zone's own midnight (#328).
+	if m := Midnight(at.In(Eastern)); m != "midnight PDT" {
+		t.Fatal(m)
+	}
+	if m := Midnight(at.In(time.UTC)); m != "midnight UTC" {
+		t.Fatal(m)
+	}
+	if m := Midnight(at.In(time.FixedZone("", -3*3600))); m != "midnight" {
+		t.Fatal(m)
+	}
 }
 
 // Every id shape the hub has ever minted resolves to its kind: the 2-byte

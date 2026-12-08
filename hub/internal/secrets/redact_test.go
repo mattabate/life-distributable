@@ -33,6 +33,26 @@ func TestRedact(t *testing.T) {
 		{"key=" + "AI" + "za" + fill[:35] + ".", fill[:35], "key=[redacted Google API key]."},
 		{"https://" + "user0123:" + fill + "@bank.example.com/access", fill, "https://[redacted login]@bank.example.com/access"},
 		{"s" + "1.some-session-0000aaaa." + strings.Repeat("0f", 32), "0f0f", "[redacted session token]"},
+		// The hub's other keys (server/sessiontoken.go): a linked hub's door
+		// key, the phone scanner's drop key, the console's cookie.
+		{"key: d" + "1.other-hub." + strings.Repeat("0f", 32) + ".", "0f0f", "key: [redacted door key]."},
+		{"p" + "1." + strings.Repeat("0f", 32), "0f0f", "[redacted drop key]"},
+		{"life_token=b" + "1.1767225600.." + strings.Repeat("0f", 32), "0f0f", "life_token=[redacted browser token]"},
+		{"b" + "1.1767225600.some-session-0000aaaa." + strings.Repeat("0f", 32) + " end", "0f0f", "[redacted browser token] end"},
+		// Vendor keys the egress guard knew and Redact did not.
+		{"sk" + "_live_" + fill, fill, "[redacted Stripe key]"},
+		{"r" + "k_test_" + fill, fill, "[redacted Stripe key]"},
+		{"x" + "app-1-A0123ABCD-1234567890-" + strings.Repeat("0f", 32), "0f0f", "[redacted Slack token]"},
+		{"HF_TOKEN=h" + "f_" + fill[:34] + "\n", fill[:34], "HF_TOKEN=[redacted Hugging Face token]\n"},
+		{"gl" + "pat-" + fill[:20], fill[:20], "[redacted GitLab token]"},
+		{"x" + "ai-" + strings.Repeat("a1B2", 20), "a1B2a1B2", "[redacted xAI key]"},
+		{"g" + "sk_" + strings.Repeat("a1B2", 13), "a1B2a1B2", "[redacted Groq key]"},
+		{"n" + "pm_" + fill[:36], fill[:36], "[redacted npm token]"},
+		{"py" + "pi-AgEIcHlwaS5vcmc" + fill + fill, fill, "[redacted PyPI token]"},
+		{"d" + "op_v1_" + strings.Repeat("0f", 32), "0f0f", "[redacted DigitalOcean token]"},
+		{"https://hooks.slack" + ".com/services/T0123ABC/B0123ABC/" + fill, fill, "https://[redacted Slack webhook]"},
+		{"https://discord" + ".com/api/webhooks/123456789012345678/" + fill + fill[:20], fill, "https://[redacted Discord webhook]"},
+		{"bot 1234567890:A" + "A" + fill[:33] + " ok", fill[:33], "bot [redacted Telegram bot token] ok"},
 		{"-----BEGIN " + "PRIVATE KEY-----\nMIIabc\n-----END " + "PRIVATE KEY----- after", "MIIabc", "[redacted private key] after"},
 	} {
 		got := Redact(c.in)

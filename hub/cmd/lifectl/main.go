@@ -549,7 +549,7 @@ func main() {
 		}
 		fs := flag.NewFlagSet("prompt", flag.ExitOnError)
 		in := fs.String("in", "", "deliver after a delay: 30m, 2h")
-		on := fs.String("on", "", "deliver on YYYY-MM-DD (Eastern)")
+		on := fs.String("on", "", "deliver on YYYY-MM-DD (the hub's time zone)")
 		at := fs.String("at", "", "HH:MM with --on (default 09:00), or an RFC3339 instant on its own")
 		newT := fs.Bool("new", false, "start a fresh session instead of prompting this one")
 		title := fs.String("title", "", "title for the session --new starts")

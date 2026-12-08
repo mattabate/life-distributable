@@ -66,7 +66,7 @@ type Policy struct {
 	ThreadDailyCapUSD float64 `json:"thread_daily_cap_usd"`
 	// FableDailyUSD: the day's fable allowance. Past it
 	// every new process starts one rung down (opus) for the rest of the
-	// Eastern day; nothing pauses. 0 = off. See internal/budget.
+	// day in the hub's time_zone; nothing pauses. 0 = off. See internal/budget.
 	FableDailyUSD float64 `json:"fable_daily_usd"`
 }
 

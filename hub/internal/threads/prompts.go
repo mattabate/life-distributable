@@ -713,8 +713,8 @@ func (m *Manager) DuePrompts(now time.Time) {
 		}
 		// A calendar agent item's wake obeys the daily budget guard the way
 		// its tick always did: refused, it stays queued and the next tick asks
-		// again, so it runs once the guard lifts (midnight ET, `lifectl budget
-		// clear`) rather than being skipped.
+		// again, so it runs once the guard lifts (the hub's midnight, `lifectl
+		// budget clear`) rather than being skipped.
 		if kind, id := store.SplitRef(p.InReplyTo); kind == "cal" {
 			// An edit to the item requeues its wake — cancelling this row and
 			// delivering the new one on the spot. Sending the stale copy too

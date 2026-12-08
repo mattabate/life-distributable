@@ -89,7 +89,7 @@ func main() {
 	picker.Usages = usage.Usages // the weekly pace line
 	policy := cfg.ModelPolicy.Merge(spend.DefaultPolicy())
 	// The fable day cap: past its allowance of fable in one
-	// Eastern day, every new process starts one rung down (opus) instead —
+	// day (hub.json time_zone), every new process starts one rung down (opus) instead —
 	// the work still runs, and tomorrow starts at fable again. `guard` is
 	// built below (it needs the DB); the closure reads it at launch time.
 	var guard *budget.Guard
