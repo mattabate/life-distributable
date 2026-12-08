@@ -1141,7 +1141,9 @@ func TestAuth(t *testing.T) {
 	for _, tc := range []struct {
 		hdr  string
 		want int
-	}{{"", 401}, {"Bearer nope", 401}, {"Bearer secret", 200}} {
+	}{{"", 401}, {"Bearer nope", 401}, {"Bearer secret", 200},
+		// The scheme is case-insensitive (RFC 7235); the token is not.
+		{"bearer secret", 200}, {"BEARER secret", 200}, {"bearer SECRET", 401}} {
 		r := httptest.NewRequest("GET", "/api/v1/projects", nil)
 		if tc.hdr != "" {
 			r.Header.Set("Authorization", tc.hdr)

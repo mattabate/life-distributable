@@ -1436,7 +1436,10 @@ func (m *Manager) Poll() {
 // update moving on, not a new one. A card from before the owner's newest
 // message stays: the reply answers what they said. So does a card on another
 // topic: one card per activity, not per chat (a reply on one errand must not
-// rewrite the open card about another).
+// rewrite the open card about another). Only a card the hub minted from a
+// reply is ever reworded: one the session raised itself (`lifectl ask add`)
+// is its own thing, and its words can share too much with the next reply to
+// tell the topics apart.
 func (m *Manager) updateCard(threadID, kind, title, detail, say string, open []Ask) (Ask, bool) {
 	if kind != "read" {
 		return Ask{}, false
@@ -1446,10 +1449,16 @@ func (m *Manager) updateCard(threadID, kind, title, detail, say string, open []A
 		if a.Kind != "read" || a.State != "open" || a.Step() || a.CalID != "" {
 			continue
 		}
-		return a, !m.WroteSince(threadID, a.CreatedAt) && sameTopic(a.Title+" "+sayBody(a.Said)+" "+a.Detail, title+" "+sayBody(say)+" "+detail)
+		var src string
+		m.db.QueryRow(`SELECT source FROM items WHERE id=?`, a.ID).Scan(&src)
+		return a, src == replySource && !m.WroteSince(threadID, a.CreatedAt) && sameTopic(a.Title+" "+sayBody(a.Said)+" "+a.Detail, title+" "+sayBody(say)+" "+detail)
 	}
 	return Ask{}, false
 }
+
+// replySource: the items.source of a read card the hub minted from a
+// session's reply text, the only kind updateCard may reword.
+const replySource = "hub:reply"
 
 // sayBody is a spoken line less its greeting.
 func sayBody(say string) string {
@@ -2549,6 +2558,7 @@ func (m *Manager) finishTurn(r run, h heldResult) run {
 					fresh = append(fresh, a)
 				}
 			} else if a, err := m.AddAskSaid(threadID, r.id, title, detail, kind, "", "", say); err == nil {
+				m.db.Exec(`UPDATE items SET source=? WHERE id=?`, replySource, a.ID)
 				fresh = append(fresh, a)
 			}
 		} else {

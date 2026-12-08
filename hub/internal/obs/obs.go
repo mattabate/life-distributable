@@ -104,19 +104,27 @@ func New(db *store.DB, blobDir string) (*Store, error) {
 
 // PutBlob stores bytes under sha256/<hash>.<ext>; idempotent.
 func (s *Store) PutBlob(r io.Reader, ext string) (ref string, size int64, err error) {
+	ref, size, _, err = s.PutBlobNew(r, ext)
+	return ref, size, err
+}
+
+// PutBlobNew is PutBlob that also says whether the bytes were new to the
+// disk: false when the blob was already stored, so a meter on the disk's
+// growth charges a resend nothing (life-distributable#327).
+func (s *Store) PutBlobNew(r io.Reader, ext string) (ref string, size int64, fresh bool, err error) {
 	tmp, err := os.CreateTemp(s.BlobDir, ".upload-*")
 	if err != nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
 	defer os.Remove(tmp.Name())
 	h := sha256.New()
 	size, err = io.Copy(io.MultiWriter(tmp, h), r)
 	tmp.Close()
 	if err != nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
 	if size == 0 {
-		return "", 0, errors.New("empty blob")
+		return "", 0, false, errors.New("empty blob")
 	}
 	// The ext is an upload's own filename (server/obs.go): letters and
 	// digits only, or a quote in a name lands in the ref.
@@ -128,18 +136,21 @@ func (s *Store) PutBlob(r io.Reader, ext string) (ref string, size int64, err er
 	ref = fmt.Sprintf("sha256/%s/%s.%s", sum[:2], sum, ext)
 	dst := filepath.Join(s.BlobDir, filepath.FromSlash(ref))
 	if _, err := os.Stat(dst); err == nil {
-		return ref, size, nil
+		return ref, size, false, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
 	// CreateTemp makes the file 0600, and a rename keeps that: the session
 	// user (threads/runas.go) then got EACCES on every photo the owner sent
 	// from the phone.
 	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
-	return ref, size, os.Rename(tmp.Name(), dst)
+	if err := os.Rename(tmp.Name(), dst); err != nil {
+		return "", 0, false, err
+	}
+	return ref, size, true, nil
 }
 
 // repairBlobModes makes every blob written before PutBlob's chmod readable

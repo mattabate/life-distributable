@@ -152,11 +152,13 @@ func StrideDays(cad string) int {
 	if !strings.HasPrefix(cad, "every") || !strings.HasSuffix(cad, "d") || strings.Contains(cad, "@") {
 		return 0
 	}
-	digits := strings.TrimSuffix(strings.TrimPrefix(cad, "every"), "d")
-	if len(digits) < 1 || len(digits) > 3 {
+	num := strings.TrimSuffix(strings.TrimPrefix(cad, "every"), "d")
+	// Digits only, no leading zero: Atoi takes "+5", "-5" and "05", which
+	// would read as every 5 days while the stored cadence says otherwise.
+	if len(num) < 1 || len(num) > 3 || !digits(num) || num[0] == '0' {
 		return 0
 	}
-	n, err := strconv.Atoi(digits)
+	n, err := strconv.Atoi(num)
 	if err != nil || n < 1 || n > 365 {
 		return 0
 	}

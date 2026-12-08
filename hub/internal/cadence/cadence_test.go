@@ -10,7 +10,7 @@ func TestKinds(t *testing.T) {
 		"": "never", "manual": "never",
 		"daily@07:30": "clock", "weekly@Mon 09:00": "clock", "every@2h": "clock",
 		"daily": "stride", "weekly": "stride", "monthly": "stride", "yearly": "stride", "every2d": "stride", "every365d": "stride",
-		"daily@25:00": "", "weekly@Funday 09:00": "", "every@": "", "every@-1h": "", "every0d": "", "every366d": "", "hourly": "", "every2h": "",
+		"daily@25:00": "", "weekly@Funday 09:00": "", "every@": "", "every@-1h": "", "every0d": "", "every366d": "", "every+5d": "", "every-5d": "", "every 5d": "", "every05d": "", "hourly": "", "every2h": "",
 		// Below the one-minute tick: last+30s is past at every tick, so it
 		// would wake its target once a minute while reading "every 30s".
 		"every@30s": "", "every@59s": "", "every@1ns": "", "every@1m": "clock", "every@1m30s": "clock",

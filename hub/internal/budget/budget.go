@@ -1,5 +1,5 @@
 // Package budget: two guards over the hub's own Claude spend, both reset at
-// Eastern midnight and both counting only what the HUB launched — settled
+// the hub's midnight (hub.json time_zone) and both counting only what the HUB launched — settled
 // thread turns, turns in flight, job runs — never the owner's own terminal
 // sessions.
 //
@@ -70,7 +70,7 @@ type State struct {
 	LockedAt      string  `json:"locked_at,omitempty"`
 	ClearedAt     string  `json:"cleared_at,omitempty"`
 	// Note: one line for a card or a log ("$212 of $200 today — unattended
-	// wakes paused until midnight ET").
+	// wakes paused until midnight EST", in the hub's time_zone).
 	Note string `json:"note,omitempty"`
 }
 
@@ -104,7 +104,7 @@ func (g *Guard) sum(err *error, q string, args ...any) float64 {
 	return v
 }
 
-// SpentToday: the hub's own Claude spend since Eastern midnight.
+// SpentToday: the hub's own Claude spend since the hub's midnight.
 func (g *Guard) SpentToday() float64 {
 	v, _ := g.spentToday()
 	return v
@@ -164,8 +164,8 @@ func (g *Guard) Floor() string {
 	}
 	g.mu.Unlock()
 	if first {
-		text := fmt.Sprintf("Fable at $%.0f today (cap $%.0f) — sessions run on %s until midnight ET, then fable again",
-			spent, g.FableDailyUSD, short(g.FableFloor))
+		text := fmt.Sprintf("Fable at $%.0f today (cap $%.0f) — sessions run on %s until %s, then fable again",
+			spent, g.FableDailyUSD, short(g.FableFloor), g.Midnight())
 		log.Printf("budget: %s", text)
 		if g.Notify != nil {
 			g.Notify(text)
@@ -173,6 +173,10 @@ func (g *Guard) Floor() string {
 	}
 	return g.FableFloor
 }
+
+// Midnight: when the caps lift, in the zone the day is counted in
+// ("midnight EST"; #328).
+func (g *Guard) Midnight() string { return store.Midnight(g.Now().In(g.Loc)) }
 
 // short: "claude-opus-5" → "opus", for a line read on a phone.
 func short(model string) string {
@@ -208,7 +212,7 @@ func (g *Guard) State() State {
 	var err error
 	st.SpentUSD, err = g.spentToday()
 	if g.DailyUSD <= 0 {
-		st.Note = fableNote(fable, g.FableDailyUSD, floor)
+		st.Note = g.fableNote(fable, floor)
 		return st
 	}
 	if err != nil {
@@ -234,10 +238,10 @@ func (g *Guard) State() State {
 	money := fmt.Sprintf("$%.0f of $%.0f today", st.SpentUSD, g.DailyUSD)
 	switch {
 	case st.Percent >= 120:
-		locked = mark("locked_at", locked, "Budget locked: "+money+" (120%) — unattended wakes paused until midnight ET; `lifectl budget clear` to resume")
+		locked = mark("locked_at", locked, "Budget locked: "+money+" (120%) — unattended wakes paused until "+g.Midnight()+"; `lifectl budget clear` to resume")
 		st.Level, st.Unattended = "locked", false
 	case st.Percent >= 100:
-		refused = mark("refused_at", refused, "Budget spent: "+money+" — unattended wakes paused until midnight ET; `lifectl budget clear` to resume")
+		refused = mark("refused_at", refused, "Budget spent: "+money+" — unattended wakes paused until "+g.Midnight()+"; `lifectl budget clear` to resume")
 		st.Level, st.Unattended = "refuse", false
 	case st.Percent >= 80:
 		warned = mark("warned_at", warned, "Budget warning: "+money+" (80%) — unattended wakes pause at 100%")
@@ -256,7 +260,7 @@ func (g *Guard) State() State {
 	}
 	switch st.Level {
 	case "refuse", "locked":
-		st.Note = money + " — unattended wakes paused until midnight ET"
+		st.Note = money + " — unattended wakes paused until " + g.Midnight()
 	case "cleared":
 		st.Note = money + " — paused, then cleared by you for today"
 	case "warn":
@@ -264,20 +268,20 @@ func (g *Guard) State() State {
 	default:
 		st.Note = money
 	}
-	if n := fableNote(fable, g.FableDailyUSD, floor); n != "" {
+	if n := g.fableNote(fable, floor); n != "" {
 		st.Note += " · " + n
 	}
 	return st
 }
 
 // fableNote: one line for a card, a log or `lifectl budget`.
-func fableNote(spent, cap float64, floor string) string {
-	if cap <= 0 {
+func (g *Guard) fableNote(spent float64, floor string) string {
+	if g.FableDailyUSD <= 0 {
 		return ""
 	}
-	s := fmt.Sprintf("fable $%.0f of $%.0f today", spent, cap)
+	s := fmt.Sprintf("fable $%.0f of $%.0f today", spent, g.FableDailyUSD)
 	if floor != "" {
-		return s + " — sessions run on " + short(floor) + " until midnight ET"
+		return s + " — sessions run on " + short(floor) + " until " + g.Midnight()
 	}
 	return s
 }

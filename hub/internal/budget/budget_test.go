@@ -62,7 +62,7 @@ func TestLadder(t *testing.T) {
 	if st.Level != "refuse" || st.Unattended || st.SpentUSD != 101 || len(*notes) != 2 {
 		t.Fatalf("%+v %v", st, *notes)
 	}
-	if ok, why := g.Allow("job", "daily-sweep"); ok || !strings.Contains(why, "paused until midnight ET") {
+	if ok, why := g.Allow("job", "daily-sweep"); ok || !strings.Contains(why, "paused until midnight EDT") {
 		t.Fatal(ok, why)
 	}
 	// The owner clears it: unattended runs again for the rest of the day.
@@ -125,8 +125,16 @@ func TestFableDayCap(t *testing.T) {
 	if ok, _ := g.Allow("job", "daily-sweep"); !ok {
 		t.Fatal("the fable cap must not stop work")
 	}
-	if st := g.State(); st.FableFloor != "claude-opus-5" || !strings.Contains(st.Note, "run on opus until midnight ET") {
+	if st := g.State(); st.FableFloor != "claude-opus-5" || !strings.Contains(st.Note, "run on opus until midnight EDT") {
 		t.Fatalf("%+v", st)
+	}
+	// The day and its words follow the hub's zone, not Eastern (#328).
+	if chi, err := time.LoadLocation("America/Chicago"); err == nil {
+		g.Loc = chi
+		if st := g.State(); !strings.Contains(st.Note, "until midnight CDT") {
+			t.Fatalf("Chicago: %+v", st)
+		}
+		g.Loc = store.Eastern
 	}
 	// Tomorrow starts at fable again.
 	g.Now = func() time.Time { return time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC) }

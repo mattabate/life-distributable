@@ -132,7 +132,7 @@ func (s *Server) spendQuota(w http.ResponseWriter, r *http.Request) {
 			if m := s.picker.NotAbove(q.NextModel, floor); m != q.NextModel {
 				st := s.budget.State()
 				q.NextModel = m
-				q.NextReason = fmt.Sprintf("fable $%.0f of $%.0f today — back at midnight ET", st.FableSpentUSD, st.FableCapUSD)
+				q.NextReason = fmt.Sprintf("fable $%.0f of $%.0f today — back at %s", st.FableSpentUSD, st.FableCapUSD, s.budget.Midnight())
 			}
 		}
 	}
@@ -185,7 +185,7 @@ func (s *Server) modelSetting(ctx context.Context) map[string]any {
 		if s.budget != nil {
 			if floor = s.budget.Floor(); floor != "" {
 				st := s.budget.State()
-				capWhy = fmt.Sprintf("fable $%.0f of $%.0f today — back at midnight ET", st.FableSpentUSD, st.FableCapUSD)
+				capWhy = fmt.Sprintf("fable $%.0f of $%.0f today — back at %s", st.FableSpentUSD, st.FableCapUSD, s.budget.Midnight())
 				if m := s.picker.NotAbove(starts, floor); m != starts {
 					starts, reason = m, capWhy
 				}

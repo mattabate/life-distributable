@@ -1633,6 +1633,34 @@ func TestReplyOnAnotherTopicIsANewCard(t *testing.T) {
 	}
 }
 
+// A card the session raised itself is never reworded by its next reply, even
+// when their words overlap.
+func TestReplyNeverRewordsARaisedCard(t *testing.T) {
+	m, _, _ := setup(t)
+	th, _ := m.Create("", "life", "", "Archive the old repos.", "", "", nil)
+	out := pendingOut(t, m, th.ID)
+	raised, err := m.AddAskSaid(th.ID, "", "The third archive batch has started", "Batch 3 of 4 is running.", "read", "", "", "The third archive batch has started.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	appendOut(t, out, `{"type":"result","subtype":"success","is_error":false,"result":"Say: The archive job is done.\n\nAll four batches finished.","total_cost_usd":0.01,"session_id":"s"}`+"\n")
+	m.Poll()
+	var reads []Ask
+	asks, _ := m.ListAsks("active", th.ID, 50)
+	for _, a := range asks {
+		if a.Kind == "read" {
+			reads = append(reads, a)
+		}
+	}
+	if len(reads) != 2 {
+		t.Fatalf("the reply reworded the raised card: %+v", reads)
+	}
+	if a, _ := m.GetAsk(raised.ID); a.Title != raised.Title || a.Detail != raised.Detail || a.Said != raised.Said {
+		t.Fatalf("raised card changed: %+v", a)
+	}
+}
+
 func TestSameTopic(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
