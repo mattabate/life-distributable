@@ -26,6 +26,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -187,12 +188,23 @@ func (d *Decider) Arm(secret string) error {
 // Refused records an approve/deny that arrived without a valid decider code.
 // It belongs in the action's own audit trail: a session trying to approve its
 // own proposal is the exact event this whole mechanism exists to catch.
-func (q *Queue) Refused(id, via string, tampered bool) {
+// A refusal it could not record is returned, never only logged, so the caller
+// says so beside its own refusal line; an id that names no action writes no
+// row (the trail holds actions, not whatever id a caller sent).
+func (q *Queue) Refused(id, via string, tampered bool) error {
 	note := "approve/deny without a valid decider code"
 	if tampered {
 		note = "refused: decider.hash differs from the hash the hub armed with (rewritten outside decider-set.sh)"
 	}
-	q.event(id, "refused", via, note)
+	s := eventStmt(id, "refused", via, note)
+	res, err := q.db.Exec(`INSERT INTO action_events (action_id, ts, event, actor, note) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM items WHERE id=? AND src='action')`, append(s.Args, id)...)
+	if err != nil {
+		return fmt.Errorf("refused %s: trail row not written: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("refused %s: no such action, no trail row", id)
+	}
+	return nil
 }
 
 // NewSecret returns 100 bits of randomness in Crockford-ish base32, grouped

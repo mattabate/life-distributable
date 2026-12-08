@@ -164,7 +164,9 @@ func (s *Server) deciderOK(w http.ResponseWriter, r *http.Request, id, what, via
 		return true
 	}
 	tampered := d.Tampered()
-	s.acts.Refused(id, via, tampered)
+	if err := s.acts.Refused(id, via, tampered); err != nil {
+		log.Printf("actions: %v", err)
+	}
 	if tampered {
 		log.Printf("decider: TAMPERED — decider.hash differs from the hash the hub armed with; every decision is refused until ops/decider-set.sh runs in a terminal")
 	}
