@@ -1,7 +1,39 @@
 // Package secrets holds what the hub knows about credential shapes.
 package secrets
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+	"sync"
+)
+
+// The hub's own token is 48 bare hex characters (main.go loadOrCreateToken),
+// a shape too plain to match safely, so the hub hands over the exact value at
+// start instead (#336).
+var (
+	knownMu sync.RWMutex
+	known   []string
+)
+
+// Known adds exact values Redact always replaces; shorter than 32 characters
+// is ignored, so a short or empty value can never eat ordinary words.
+func Known(vals ...string) {
+	knownMu.Lock()
+	defer knownMu.Unlock()
+	for _, v := range vals {
+		if v = strings.TrimSpace(v); len(v) >= 32 {
+			known = append(known, v)
+		}
+	}
+}
+
+// KnownValues: the values Known was handed (the stored-row scrub narrows its
+// query with them).
+func KnownValues() []string {
+	knownMu.RLock()
+	defer knownMu.RUnlock()
+	return append([]string(nil), known...)
+}
 
 // Redact replaces what has the shape of a live credential with a label. A key
 // pasted into a chat, or one a tool printed, used to be stored whole in
@@ -9,6 +41,9 @@ import "regexp"
 // `ops/db.sh`. The shapes are vendor key formats that cannot be ordinary
 // words; the label keeps the row readable.
 func Redact(s string) string {
+	for _, v := range KnownValues() {
+		s = strings.ReplaceAll(s, v, "[redacted hub token]")
+	}
 	for _, sh := range shapes {
 		if sh.need == nil {
 			s = sh.re.ReplaceAllString(s, sh.to)
@@ -26,6 +61,11 @@ func Redact(s string) string {
 
 // HasShape reports whether Redact would change s.
 func HasShape(s string) bool {
+	for _, v := range KnownValues() {
+		if strings.Contains(s, v) {
+			return true
+		}
+	}
 	for _, sh := range shapes {
 		for _, m := range sh.re.FindAllString(s, -1) {
 			if sh.need == nil || sh.need.MatchString(m) {

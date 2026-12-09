@@ -581,7 +581,7 @@ function wireDrop(el, which, highlight) {
 // the caret is in, or to the only one on the page.
 document.addEventListener('paste', e => {
   const files = [...(e.clipboardData?.files || [])];
-  if (!files.length) return;
+  if (!files.length) { pasteLongText(e); return; }
   // Cells from a spreadsheet or a paragraph from a word processor arrive as
   // text AND a picture of it: the words are what was copied, so the box
   // takes them as a plain paste. A screenshot has no text; a file from
@@ -599,6 +599,28 @@ document.addEventListener('paste', e => {
   e.preventDefault();
   uploadFiles(files, which);
 });
+
+// A long paste (a log, a page of notes) becomes a text file the session
+// Reads, not words in the box: over either bound, and only into a composer
+// the caret is in. A copy that also carries a picture (a spreadsheet's
+// cells) took the branch above.
+const PASTE_FILE_LINES = 100, PASTE_FILE_CHARS = 8000;
+function pasteIsLong(text) {
+  return text.length > PASTE_FILE_CHARS || text.split('\n').length > PASTE_FILE_LINES;
+}
+function pasteLongText(e) {
+  const text = e.clipboardData?.getData('text/plain') || '';
+  if (!pasteIsLong(text)) return;
+  const ae = document.activeElement;
+  const box = ae && ae.closest ? ae.closest('[data-c]') : null;
+  // A box with no Attach (a link's pane) keeps the words: a file would be
+  // stored on this hub and never sent.
+  if (!box || composerState(box.dataset.c).spec?.attach === false) return;
+  e.preventDefault();
+  const n = text.split('\n').length;
+  const name = `pasted-${n}-line${n === 1 ? '' : 's'}.txt`;
+  uploadFiles([new File([text], name, { type: 'text/plain' })], box.dataset.c);
+}
 
 // Which box a paste belongs to: the one the caret is in, else the only box on
 // the page (an empty new-session chat has exactly one).

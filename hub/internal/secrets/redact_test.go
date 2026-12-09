@@ -23,6 +23,27 @@ func TestDeciderCodeAnyCase(t *testing.T) {
 	}
 }
 
+// The hub's token is bare hex: only the exact value handed to Known is
+// redacted, and a value under 32 characters is never taken (#336).
+func TestKnownValue(t *testing.T) {
+	knownMu.Lock()
+	was := known
+	knownMu.Unlock()
+	t.Cleanup(func() { knownMu.Lock(); known = was; knownMu.Unlock() })
+	tok := strings.Repeat("9e", 24)
+	other := strings.Repeat("9f", 24)
+	if HasShape("token " + tok) {
+		t.Fatal("bare hex redacted before Known")
+	}
+	Known(tok, "short", "")
+	if got := Redact("token " + tok + " and " + other); got != "token [redacted hub token] and "+other {
+		t.Fatalf("got %q", got)
+	}
+	if !HasShape(tok) || HasShape("short words") {
+		t.Fatal("HasShape disagrees with Redact")
+	}
+}
+
 // The fixtures are fake and joined at run time, so no line here has a
 // credential's shape for a secret scanner to flag.
 func TestRedact(t *testing.T) {

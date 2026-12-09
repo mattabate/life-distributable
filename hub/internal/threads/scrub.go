@@ -10,7 +10,7 @@ import (
 
 // scrubKey: bump the suffix when secrets.Redact learns a shape, and the next
 // start scrubs the stored rows for it once.
-const scrubKey = "secrets_scrubbed:3" // 2: the decider code, in any case (GLOB is case-sensitive, so the SQL takes both); 3: the door, drop and browser keys, Stripe, Slack app, Hugging Face and the guard's other vendors
+const scrubKey = "secrets_scrubbed:4" // 2: the decider code, in any case (GLOB is case-sensitive, so the SQL takes both); 3: the door, drop and browser keys, Stripe, Slack app, Hugging Face and the guard's other vendors; 4: the hub's own token (secrets.Known)
 
 // scrubStoredSecrets runs secrets.Redact once over the chat already stored:
 // the keys pasted or printed before the hub redacted on the way in. The SQL
@@ -27,7 +27,12 @@ func (m *Manager) scrubStoredSecrets() {
 		{"thread_messages", "text"}, {"thread_events", "body"}, {"thread_events", "title"}, {"thread_events", "summary"}, {"prompts", "text"},
 	} {
 		where := t.col + fmt.Sprintf(maybe, t.col)
-		rows, err := m.db.Query(`SELECT rowid, ` + t.col + ` FROM ` + t.table + ` WHERE ` + where)
+		var args []any
+		for _, v := range secrets.KnownValues() {
+			where += ` OR instr(` + t.col + `, ?)>0`
+			args = append(args, v)
+		}
+		rows, err := m.db.Query(`SELECT rowid, `+t.col+` FROM `+t.table+` WHERE `+where, args...)
 		if err != nil {
 			log.Printf("threads: scrub %s.%s: %v", t.table, t.col, err)
 			return

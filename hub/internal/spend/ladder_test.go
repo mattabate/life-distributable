@@ -366,6 +366,21 @@ func TestModelCap(t *testing.T) {
 	if got, _ := p.ExplainFrom(ctx, time.Now(), ""); got != "claude-opus-5-5" {
 		t.Fatalf("explain under the cap: %q", got)
 	}
+	// A session that pins itself to an id the ladder does not list stays
+	// under the cap when its family is on the ladder (#335).
+	for _, start := range []string{"claude-fable-5-1[1m]", "claude-fable-5-1-20261201"} {
+		if got := p.PickFrom(ctx, start); got != "claude-opus-5-5" {
+			t.Fatalf("an off-ladder fable start passed the cap: %q", got)
+		}
+		if got, _ := p.ExplainFrom(ctx, time.Now(), start); got != "claude-opus-5-5" {
+			t.Fatalf("explain of an off-ladder fable start: %q", got)
+		}
+	}
+	for _, start := range []string{"claude-opus-5-5[1m]", "claude-haiku-4-5-20251001"} {
+		if got := p.PickFrom(ctx, start); got != start {
+			t.Fatalf("an off-ladder start at or under the cap changed: %q", got)
+		}
+	}
 	if err := p.SetCap("claude-mythos-9"); err == nil || p.Cap() != "claude-opus-5-5" {
 		t.Fatalf("off-ladder cap: %v %q", err, p.Cap())
 	}
@@ -392,6 +407,8 @@ func TestBelowAndNotAbove(t *testing.T) {
 		{"claude-sonnet-5-5", "claude-opus-5-5", "claude-sonnet-5-5"},                 // never clamped UP
 		{"claude-haiku-4-5-20251001", "claude-opus-5-5", "claude-haiku-4-5-20251001"}, // off-ladder id left alone
 		{"", "claude-mythos-9", ""},                                                   // a floor the ladder does not list
+		{"claude-fable-5-1[1m]", "claude-opus-5-5", "claude-opus-5-5"},                // an off-ladder fable is still fable (#335)
+		{"claude-opus-5-5[1m]", "claude-opus-5-5", "claude-opus-5-5[1m]"},             // at the floor: kept as given
 	}
 	for _, c := range cases {
 		if got := p.NotAbove(c.start, c.floor); got != c.want {
