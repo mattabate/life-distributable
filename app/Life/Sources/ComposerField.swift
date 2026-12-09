@@ -293,6 +293,17 @@ final class PasteTextView: UITextView, UITextPasteDelegate {
     }
     required init?(coder: NSCoder) { fatalError("PasteTextView is made in code") }
 
+    /// Over 100 lines or 8,000 characters, as composer.js PASTE_FILE_*,
+    /// counted as JS does: UTF-16 units, and lines by "\n" (in Swift "\r\n"
+    /// is one Character, so a split would not see it).
+    static func isLong(_ s: String) -> Bool {
+        s.utf16.count > 8000 || lineCount(s) > 100
+    }
+
+    static func lineCount(_ s: String) -> Int {
+        s.unicodeScalars.filter { $0 == "\n" }.count + 1
+    }
+
     func textPasteConfigurationSupporting(_ supporting: UITextPasteConfigurationSupporting, transform item: UITextPasteItem) {
         guard onPasteFiles != nil, AttachmentDraft.isFile(item.itemProvider) else { item.setDefaultResult(); return }
         takeFile(item.itemProvider)
@@ -319,6 +330,15 @@ final class PasteTextView: UITextView, UITextPasteDelegate {
         if onPasteFiles != nil, pb.contains(pasteboardTypes: [UTType.fileURL.identifier]) {
             let files = pb.itemProviders.filter(AttachmentDraft.isFile)
             if !files.isEmpty { files.forEach(takeFile); return }
+        }
+        // A long paste is a text file the session reads, not words in the
+        // box, as the console's pasteLongText. A copy that also carries a
+        // picture (a spreadsheet's cells) goes on to the picture branch, as
+        // on the console.
+        if onPasteFiles != nil, !pb.hasImages, pb.hasStrings, let s = pb.string, Self.isLong(s) {
+            let n = Self.lineCount(s)
+            onPasteFiles?([AttachedFile(name: "pasted-\(n)-line\(n == 1 ? "" : "s").txt", data: Data(s.utf8))])
+            return
         }
         if pb.hasImages, let images = pb.images, !images.isEmpty {
             onPasteImages?(images)

@@ -297,7 +297,7 @@ struct ConfigView: View {
                 if !ps.isEmpty {
                     Rectangle().fill(line).frame(width: 1, height: 10)
                     Rectangle().fill(line).frame(height: 1).padding(.horizontal, 24)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
+                    OrgColumns(minWidth: 160, spacing: 8) {
                         ForEach(orgRows(ps, under: "", depth: 0).filter { $0.1 == 0 }.map(\.0)) { p in
                             orgCard(p, reports: orgRows(ps, under: p.persona ?? "", depth: 0), goalsOf: goalsOf)
                         }
@@ -742,5 +742,51 @@ extension Color {
         let s = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
         let v = s.count == 6 ? (UInt32(s, radix: 16) ?? 0x64748B) : 0x64748B
         self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+}
+
+/// The Team's cards in columns packed by height, the console's cfgOrgCols:
+/// as many `minWidth` columns as fit, tallest card first into the shortest
+/// column, each column keeping the cards' order. A grid row was as tall as
+/// its tallest card, so a short team left a hole.
+struct OrgColumns: Layout {
+    var minWidth: CGFloat
+    var spacing: CGFloat
+
+    /// An unbounded probe (an HStack's) is read as three columns' width.
+    private func fit(_ width: CGFloat?) -> CGFloat {
+        guard let width, width.isFinite else { return minWidth * 3 + spacing * 2 }
+        return max(0, width)
+    }
+
+    private func pack(_ width: CGFloat, _ subviews: Subviews) -> (w: CGFloat, at: [CGPoint], h: CGFloat) {
+        let width = fit(width)
+        let k = max(1, min(subviews.count, Int((width + spacing) / (minWidth + spacing))))
+        let w = (width - spacing * CGFloat(k - 1)) / CGFloat(k)
+        let hs = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }
+        var colH = [CGFloat](repeating: 0, count: k), cols = [[Int]](repeating: [], count: k)
+        for i in hs.indices.sorted(by: { hs[$0] != hs[$1] ? hs[$0] > hs[$1] : $0 < $1 }) {
+            let c = colH.indices.min { colH[$0] < colH[$1] }!
+            colH[c] += hs[i] + spacing
+            cols[c].append(i)
+        }
+        var at = [CGPoint](repeating: .zero, count: subviews.count)
+        for (c, is_) in cols.enumerated() {
+            var y: CGFloat = 0
+            for i in is_.sorted() { at[i] = CGPoint(x: CGFloat(c) * (w + spacing), y: y); y += hs[i] + spacing }
+        }
+        return (w, at, max(0, (colH.max() ?? 0) - spacing))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = fit(proposal.width)
+        return CGSize(width: width, height: pack(width, subviews).h)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let p = pack(bounds.width, subviews)
+        for (i, s) in subviews.enumerated() {
+            s.place(at: CGPoint(x: bounds.minX + p.at[i].x, y: bounds.minY + p.at[i].y), proposal: ProposedViewSize(width: p.w, height: nil))
+        }
     }
 }

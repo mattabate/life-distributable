@@ -1534,3 +1534,29 @@ test('calEntryHTML: a did row links the doing session by name and the owning ses
   assert.match(own, /by <a href="#\/sessions\/t-owner">Income averaging plan<\/a> /);
   assert.equal((own.match(/Income averaging plan/g) || []).length, 1);
 });
+
+test('composer: a long paste becomes a text file, not in a box with no Attach', () => {
+  const sent = [];
+  const keep = globalThis.uploadFiles, doc = globalThis.document;
+  globalThis.uploadFiles = (files, which) => sent.push([files[0].name, which]);
+  const paste = (text, key) => {
+    let stopped = false;
+    globalThis.document = { ...doc, activeElement: { closest: () => ({ dataset: { c: key } }) } };
+    pasteLongText({ clipboardData: { getData: () => text }, preventDefault: () => { stopped = true; } });
+    return stopped;
+  };
+  try {
+    composerHTML('long-chat', {});
+    composerHTML('long-link', { attach: false });
+    const long = Array.from({ length: 150 }, (_, i) => `line ${i}`).join('\n');
+    assert.equal(paste(long, 'long-chat'), true);
+    assert.deepEqual(sent, [['pasted-150-lines.txt', 'long-chat']]);
+    assert.equal(paste('x'.repeat(8001), 'long-chat'), true, 'over the character bound');
+    assert.equal(paste('a short note', 'long-chat'), false, 'a short paste is words');
+    assert.equal(paste(long, 'long-link'), false, 'a box with no Attach keeps the words');
+    assert.equal(sent.length, 2);
+  } finally {
+    globalThis.uploadFiles = keep;
+    globalThis.document = doc;
+  }
+});

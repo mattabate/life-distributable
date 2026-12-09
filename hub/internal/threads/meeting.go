@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"life/hub/internal/secrets"
 	"life/hub/internal/store"
@@ -106,9 +108,40 @@ func (m *Manager) meetingName(author string) string {
 		return "the hub"
 	}
 	if t, err := m.Get(id); err == nil && t.Title != "" {
-		return firstLine(t.Title, 40)
+		name := firstLine(meetingBreaks.ReplaceAllString(t.Title, "\n"), 40)
+		if reservedName(name) {
+			// A session may retitle itself; signed "Owner" its post would
+			// read as the owner's word to the room (#337).
+			return name + " (session " + id + ")"
+		}
+		return name
 	}
 	return id
+}
+
+// meetingBreaks: every line break a reader may render, as fetch.go folds
+// untrusted text, so a post cannot open a fresh line past the quoting.
+var meetingBreaks = regexp.MustCompile("\r\n?|[\v\f\x1c-\x1e\u0085  ]")
+
+// reservedName: a title that reads as the owner's or the hub's own name
+// ("Owner", "the hub"), alone or leading.
+func reservedName(name string) bool {
+	// Invisible format characters (a zero-width space, a soft hyphen) and
+	// leading marks ("**Owner**") read as nothing in the rendered heading.
+	name = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, name)
+	name = strings.TrimLeftFunc(name, func(r rune) bool { return !unicode.IsLetter(r) })
+	name = strings.ToLower(strings.Join(strings.Fields(name), " "))
+	for _, r := range []string{"owner", "the hub", "hub"} {
+		if rest, ok := strings.CutPrefix(name, r); ok && (rest == "" || !unicode.IsLetter([]rune(rest)[0])) {
+			return true
+		}
+	}
+	return false
 }
 
 // meetingMember resolves who an opener named: a session id, or the title of a
@@ -547,7 +580,7 @@ func (m *Manager) meetingPost(id, author, text, skip string) error {
 // header ("### Owner · …") or a hub frame ("[Meeting …") and read as someone
 // else's words.
 func meetingLine(p MeetingPost) string {
-	body := "> " + strings.ReplaceAll(strings.ReplaceAll(p.Text, "\r", ""), "\n", "\n> ")
+	body := "> " + strings.ReplaceAll(meetingBreaks.ReplaceAllString(p.Text, "\n"), "\n", "\n> ")
 	return fmt.Sprintf("### %s · %s\n%s\n", p.Name, p.TS.In(store.Eastern).Format("15:04:05"), body)
 }
 

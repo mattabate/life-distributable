@@ -199,8 +199,9 @@ func (p *Picker) Below(family string) string {
 }
 
 // NotAbove: `start` (or "" for the top rung) clamped to no higher than
-// `floor`. A rung the ladder does not list is left alone — an explicit model
-// id from the policy means what it says.
+// `floor`. A model the ladder does not list stands at its family's first
+// rung (#335); one whose family is not on it is left alone, as an explicit
+// model id from the policy means what it says.
 func (p *Picker) NotAbove(start, floor string) string {
 	start = Current(start)
 	if floor == "" {
@@ -221,7 +222,9 @@ func (p *Picker) NotAbove(start, floor string) string {
 	si := 0 // "" = the top rung
 	if start != "" {
 		if si = idx(start); si < 0 {
-			return start
+			if si = p.familyRung(start); si < 0 {
+				return start
+			}
 		}
 	}
 	if si < fi {
@@ -289,9 +292,24 @@ func (p *Picker) PickFrom(ctx context.Context, start string) string {
 		}
 	}
 	if from < 0 {
+		if fi := p.familyRung(start); fi >= 0 && fi < p.CapIndex() {
+			return p.pickFrom(ctx, time.Now(), fi) // above the cap (#335)
+		}
 		return start
 	}
 	return p.pickFrom(ctx, time.Now(), from)
+}
+
+// familyRung: for a model the ladder does not list (a "[1m]" variant, say),
+// the index of the first rung of its family, so the cap still holds it; -1
+// when its family is not on the ladder (#335).
+func (p *Picker) familyRung(model string) int {
+	for i, m := range p.Ladder {
+		if Family(m) == Family(model) {
+			return i
+		}
+	}
+	return -1
 }
 
 // Explain returns the model a new session would use and, when that is not
@@ -315,7 +333,9 @@ func (p *Picker) ExplainFrom(ctx context.Context, now time.Time, start string) (
 			}
 		}
 		if from < 0 {
-			return start, "" // not on the ladder: an explicit id means what it says
+			if from = p.familyRung(start); from < 0 || from >= p.CapIndex() {
+				return start, "" // not on the ladder: an explicit id means what it says
+			}
 		}
 	}
 	if c := p.CapIndex(); from < c {

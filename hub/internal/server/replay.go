@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -39,14 +40,17 @@ type replayCache struct {
 var replays = &replayCache{seen: map[string]*replayed{}}
 
 // replayKey: the caller's name for the write, tied to its credentials, so a
-// name seen from one caller is never an answer for another.
+// name seen from one caller is never an answer for another. The query and
+// X-Life-Thread are part of it (#338): a write's query changes what it does
+// (?ext=, ?via=), and with session_tokens off, sessions share the hub token
+// and differ only in X-Life-Thread.
 func replayKey(r *http.Request) string {
 	id := r.Header.Get(replayHeader)
 	if id == "" || len(id) > 128 || r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return ""
 	}
 	h := sha256.New()
-	for _, part := range []string{r.Header.Get("Authorization"), r.Header.Get("Cookie"), r.Method, r.URL.Path, id} {
+	for _, part := range []string{r.Header.Get("Authorization"), r.Header.Get("Cookie"), r.Header.Get("X-Life-Thread"), r.Method, r.URL.Path, r.URL.RawQuery, id} {
 		h.Write([]byte(part))
 		h.Write([]byte{0})
 	}
@@ -85,8 +89,11 @@ func (c *replayCache) serveOnce(w http.ResponseWriter, r *http.Request, h http.H
 		case <-r.Context().Done():
 			return
 		}
+		// Each repeat gets its own copy, so a layer below that Adds to a
+		// header (gzip's Vary) never writes into the stored one (#338;
+		// Header.Clone caps each slice, so today an Add reallocates anyway).
 		for k, v := range e.header {
-			w.Header()[k] = v
+			w.Header()[k] = slices.Clone(v)
 		}
 		w.Header().Set("X-Life-Replayed", "1")
 		w.WriteHeader(e.code)
@@ -95,14 +102,21 @@ func (c *replayCache) serveOnce(w http.ResponseWriter, r *http.Request, h http.H
 	}
 	rec := &recordWriter{ResponseWriter: w, rec: e}
 	defer func() {
-		e.header = w.Header().Clone()
+		if e.header == nil {
+			e.header = w.Header().Clone()
+		}
 		e.body = rec.buf.Bytes()
 		close(e.done)
 	}()
 	h.ServeHTTP(rec, r)
 }
 
-// recordWriter passes the answer through and keeps a copy for a repeat.
+// recordWriter passes the answer through and keeps a copy for a repeat. The
+// headers are copied as the handler left them, before they go down: the gzip
+// layer below adds Content-Encoding once the body passes gzipMin, while the
+// copy keeps the plain body, so a header copied after it labelled plain JSON
+// gzip and the retried write never decoded (#334). A repeat goes back
+// through the gzip layer for its own caller.
 type recordWriter struct {
 	http.ResponseWriter
 	rec   *replayed
@@ -110,11 +124,18 @@ type recordWriter struct {
 	wrote bool
 }
 
+func (w *recordWriter) snap() {
+	if w.rec.header == nil {
+		w.rec.header = w.ResponseWriter.Header().Clone()
+	}
+}
+
 func (w *recordWriter) WriteHeader(code int) {
 	if !w.wrote {
 		w.wrote = true
 		w.rec.code = code
 	}
+	w.snap()
 	w.ResponseWriter.WriteHeader(code)
 }
 
@@ -126,6 +147,7 @@ func (w *recordWriter) Flush() {
 
 func (w *recordWriter) Write(b []byte) (int, error) {
 	w.wrote = true
+	w.snap()
 	w.buf.Write(b)
 	return w.ResponseWriter.Write(b)
 }

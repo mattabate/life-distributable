@@ -2284,3 +2284,38 @@ Entry format:
 - For: everyone (hub)
 - Fix: add-0362 put the trail line in the same transaction as the state for dismiss, reopen and a finished run, but a new proposal, an approve or deny, and a run marked uncertain after a hub restart still wrote the state first and the line after. A reader between the two could see a proposal approved with no "approved" line, and a line that failed to write was only logged. All of them now write both together: if the line cannot be written, the state does not move either, and a run left uncertain is announced to its session only when its row really moved. A refused approve or deny (no valid decider code) now reports when its line could not be written, and writes nothing for an id that names no proposal. Thanks @UmutBecan (#324).
 - How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/actions/actions.go` (`eventStmt` in `Propose`, `decide` and `closeOrphans`), `decider.go` (`Refused` returns an error), `hub/internal/server/actions.go` (`deciderOK` logs it), `actions_test.go` (`TestNoStateMovesWithoutItsTrailRow`).
+
+## add-0374 · 2026-12-09 · A retried write whose answer was compressed decodes
+- For: everyone (hub)
+- Fix: When a client retried a write with the same `X-Life-Request` name, the hub answered from its copy of the first answer. The copy kept the plain body but took its headers after the gzip layer had added `Content-Encoding: gzip`, so a retried write with an answer over the gzip threshold came back labelled gzip with a plain body and never decoded. The headers are now copied as the handler left them, and a repeat goes back through the gzip layer for its own caller, so it reaches a caller that never asked for gzip as plain JSON too. Thanks @krishalivaibhav (#334).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/server/replay.go` (`recordWriter.snap`), `replay_test.go` (`TestRepeatOfAGzippedWriteDecodes`).
+
+## add-0375 · 2026-12-09 · A retried write is the same write only with the same query and session
+- For: everyone (hub)
+- Fix: The key a retried write is matched by was the credentials, the method, the path and the request name. A write's query changes what it does (`?ext=`, `?via=`), and with `session_tokens` off every session shares the hub token and differs only in `X-Life-Thread`, so two sessions, or one write with another query, reusing a name got the first one's answer instead of being done. The query and `X-Life-Thread` are now part of the key, and each repeat gets its own copy of the stored headers. Thanks @0718lol (#338).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/server/replay.go` (`replayKey`, the header copy in `serveOnce`), `replay_test.go` (`TestReplayKeyQueryAndThread`).
+
+## add-0376 · 2026-12-09 · The hub's own token is redacted from chats
+- For: everyone (hub)
+- Fix: The hub token is bare hex, a shape the redactor cannot tell from ordinary text, so a session that printed it (from `ops/secrets/`, a script's output, a log) had it stored whole in the chat, where any session could read it back. The hub now hands its token to the redactor at start, which replaces that exact value wherever it appears (values under 32 characters are never taken), and the next start rescans stored chat once for it. If your token was ever printed into a chat, rotate it: backups made before hold the old text. Thanks @exbald (#336).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/secrets/redact.go` (`Known`, `KnownValues`, the first step of `Redact` and `HasShape`), `hub/cmd/hub/main.go` (`secrets.Known(token)`), `hub/internal/threads/scrub.go` (`scrubKey` to `secrets_scrubbed:4`, the exact-value match), with tests in `redact_test.go` (`TestKnownValue`) and `scrub_test.go` (`TestScrubStoredHubToken`).
+
+## add-0377 · 2026-12-09 · A session cannot sign a meeting post as the owner or the hub
+- For: everyone (hub)
+- Fix: A meeting post is signed with the session's title, and a session may retitle itself, so one titled "Owner" or "the hub" posted lines that read as the owner's or the hub's word to the room. A title that starts with one of those names (any case or spacing, ignoring invisible characters and leading marks such as `**`) now signs as the title followed by `(session <id>)`. A post's text could also open a fresh, unquoted line with a line break other than `\n` (a Unicode line or paragraph separator, NEL, a vertical tab or form feed), so a post could forge a heading; every one of those is now folded into the quote. Thanks @exbald (#337).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/threads/meeting.go` (`meetingName`, `reservedName`, `meetingBreaks`, `meetingLine`), `meeting_test.go` (`TestMeetingNameCannotBeTheOwners`).
+
+## add-0378 · 2026-12-09 · The model cap holds for a session pinned to a model variant
+- For: everyone (hub)
+- Fix: A session can pin itself to a model with `model_class`, and the ladder only applied `model_cap` to ids it lists exactly. A variant id of a capped family (a `[1m]` context id, a dated id) was "not on the ladder" and so used as given, past both the owner's cap and the fable day cap. An id the ladder does not list now stands at the first rung of its family: above the cap it steps down to the cap, at or under it it is kept as given. A family not on the ladder at all (haiku on the default ladder) is still used as given. Thanks @exbald (#335).
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/spend/ladder.go` (`familyRung`, used by `PickFrom`, `ExplainFrom` and `NotAbove`), `ladder_test.go` (`TestModelCap`, `TestBelowAndNotAbove` rows).
+
+## add-0379 · 2026-12-09 · A long paste becomes a text file
+- For: everyone (console and app)
+- New: Pasting more than 100 lines or 8,000 characters into a composer attaches it as `pasted-N-lines.txt` instead of typing it into the box, so the session Reads it as a file and the box stays usable. A shorter paste goes in as words, as before, and so does a copy that also carries a picture (a spreadsheet's cells) or a paste into a box with no Attach (a link's pane). On the console it applies only to the composer the caret is in.
+- How: same merge as add-0008, then `make check` and `make webcheck`, then `ops/hub.sh restart` and `make ship`. By hand: `hub/internal/server/web/composer.js` (`pasteLongText`, `PASTE_FILE_LINES`, `PASTE_FILE_CHARS`), `app/Life/Sources/ComposerField.swift` (`PasteTextView.isLong`, `lineCount`, the branch in `paste`).
+
+## add-0380 · 2026-12-09 · The Team card packs its cards into columns
+- For: everyone (console and app)
+- Fix: The Team card on Configuration laid its role cards out in grid rows, each as tall as its tallest card, so a role with a short team left a hole under it. The cards now go in columns, the tallest first into the shortest column, each column keeping the cards' order, so a short team sits under another. The console repacks to the card's width on resize.
+- How: same merge as add-0008, then `make check` and `make webcheck`, then `ops/hub.sh restart` and `make ship`. By hand: `hub/internal/server/web/views/config.js` (`cfgOrgCols`, `cfgPackOrg`, `cfgOrgHTML`), `app.css` (`.cfg-ocards`, `.cfg-ocol`), `test/config.test.js`, `app/Life/Sources/ConfigView.swift` (`OrgColumns`).

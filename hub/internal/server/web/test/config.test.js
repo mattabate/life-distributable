@@ -32,7 +32,7 @@ const sessions = [
   { id: 'sam-1', persona: 'coach', title: 'Sam' },
   { id: 'kim-2', persona: 'scout', title: 'Kim' },
 ];
-const cards = html => html.split('<div class="cfg-ocard">').slice(1);
+const cards = html => html.split('<div class="cfg-ocard" ').slice(1);
 
 test('team: the owner on top, a card per role under the owner, reports inside', () => {
   const html = cfgTeamHTML(st, personas, sessions, goals);
@@ -63,6 +63,20 @@ test('team: a role carries the emblems of the goals it owns, unknown ids dropped
   assert.match(sam, /title="Get fit"/);
   const chef = html.split('<strong>Chef</strong>')[1];
   assert.equal((chef.split('</div>')[0].match(/href="#\/goals\//g) || []).length, 1, 'eat-well only');
+});
+
+test('team: tallest first into the shortest column, order kept inside one', () => {
+  const h = [2, 3, 1, 5, 3, 0].map(n => CFG_OCARD_HEAD + n);
+  assert.deepEqual(cfgOrgCols(h, 3), [[3, 5], [0, 1], [2, 4]]);
+  assert.deepEqual(cfgOrgCols(h, 1), [[0, 1, 2, 3, 4, 5]]);
+  assert.deepEqual(cfgOrgCols([4], 3), [[0]]);
+  // Drawn as columns: a short card sits under another, not in a grid row.
+  const many = ['a', 'b', 'c', 'd'].map(k => ({ key: k, role: k.toUpperCase(), reports_to: '', goals: [] }));
+  many.push({ key: 'e', role: 'E', reports_to: 'a', goals: [] }, { key: 'f', role: 'F', reports_to: 'a', goals: [] });
+  const html = cfgTeamHTML(st, many, [], goals);
+  const cols = html.split('<div class="cfg-ocol">').slice(1);
+  assert.equal(cols.length, 3);
+  assert.deepEqual(cols.map(c => [...c.matchAll(/data-i="(\d)"/g)].map(m => +m[1])), [[0], [1, 3], [2]]);
 });
 
 test('team: no roles, the empty line; a failed load, the retry', () => {

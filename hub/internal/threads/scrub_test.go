@@ -3,7 +3,27 @@ package threads
 import (
 	"strings"
 	"testing"
+
+	"life/hub/internal/secrets"
 )
+
+// The hub's own token is bare hex, no shape Redact can know, so the hub hands
+// it over (secrets.Known) and stored rows holding it are scrubbed too (#336).
+// The value is broken every two characters so no GLOB of the pre-filter
+// selects the row: only the exact-value match does.
+func TestScrubStoredHubToken(t *testing.T) {
+	m, _, _ := setup(t)
+	tok := strings.Repeat("3c-", 16)
+	secrets.Known(tok)
+	m.db.Exec(`INSERT INTO thread_messages (thread_id, ts, role, kind, text) VALUES ('t','2026-12-09T00:00:00Z','owner','message',?)`, "token "+tok)
+	m.db.Exec(`DELETE FROM settings WHERE key=?`, scrubKey)
+	m.scrubStoredSecrets()
+	var left int
+	m.db.QueryRow(`SELECT COUNT(*) FROM thread_messages WHERE text LIKE '%'||?||'%'`, tok).Scan(&left)
+	if left != 0 {
+		t.Fatal("a stored row still holds the hub token")
+	}
+}
 
 // A key stored before the hub redacted on the way in is scrubbed once at
 // start; a row without one is not touched.

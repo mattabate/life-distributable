@@ -30,6 +30,7 @@ import (
 	"life/hub/internal/obs"
 	"life/hub/internal/recs"
 	"life/hub/internal/sched"
+	"life/hub/internal/secrets"
 	"life/hub/internal/server"
 	"life/hub/internal/spend"
 	"life/hub/internal/store"
@@ -56,6 +57,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	secrets.Known(token)
 	db, err := store.Open(cfg.DBPath)
 	if err != nil {
 		log.Fatal(err)
