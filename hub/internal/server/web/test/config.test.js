@@ -32,7 +32,7 @@ const sessions = [
   { id: 'sam-1', persona: 'coach', title: 'Sam' },
   { id: 'kim-2', persona: 'scout', title: 'Kim' },
 ];
-const cards = html => html.split('<div class="cfg-ocard" ').slice(1);
+const cards = html => html.split('<div class="cfg-ocard">').slice(1);
 
 test('team: the owner on top, a card per role under the owner, reports inside', () => {
   const html = cfgTeamHTML(st, personas, sessions, goals);
@@ -65,18 +65,15 @@ test('team: a role carries the emblems of the goals it owns, unknown ids dropped
   assert.equal((chef.split('</div>')[0].match(/href="#\/goals\//g) || []).length, 1, 'eat-well only');
 });
 
-test('team: tallest first into the shortest column, order kept inside one', () => {
-  const h = [2, 3, 1, 5, 3, 0].map(n => CFG_OCARD_HEAD + n);
-  assert.deepEqual(cfgOrgCols(h, 3), [[3, 5], [0, 1], [2, 4]]);
-  assert.deepEqual(cfgOrgCols(h, 1), [[0, 1, 2, 3, 4, 5]]);
-  assert.deepEqual(cfgOrgCols([4], 3), [[0]]);
-  // Drawn as columns: a short card sits under another, not in a grid row.
+test('team: biggest teams first, ties in their order', () => {
+  const n = { a: 2, b: 3, c: 1, d: 5, e: 3, f: 0 };
+  assert.deepEqual(cfgOrgBySize(Object.keys(n), k => n[k]), ['d', 'b', 'e', 'a', 'c', 'f']);
+  // Drawn as one grid, no columns: the team of two comes first.
   const many = ['a', 'b', 'c', 'd'].map(k => ({ key: k, role: k.toUpperCase(), reports_to: '', goals: [] }));
-  many.push({ key: 'e', role: 'E', reports_to: 'a', goals: [] }, { key: 'f', role: 'F', reports_to: 'a', goals: [] });
+  many.push({ key: 'e', role: 'E', reports_to: 'c', goals: [] }, { key: 'f', role: 'F', reports_to: 'c', goals: [] });
   const html = cfgTeamHTML(st, many, [], goals);
-  const cols = html.split('<div class="cfg-ocol">').slice(1);
-  assert.equal(cols.length, 3);
-  assert.deepEqual(cols.map(c => [...c.matchAll(/data-i="(\d)"/g)].map(m => +m[1])), [[0], [1, 3], [2]]);
+  assert.ok(!html.includes('cfg-ocol'));
+  assert.deepEqual([...html.matchAll(/class="nm">([A-Z])</g)].map(m => m[1]), ['C', 'A', 'B', 'D']);
 });
 
 test('team: no roles, the empty line; a failed load, the retry', () => {

@@ -124,7 +124,7 @@ function cfgOrgHTML(personas, sessions, goals, owner) {
     `<a href="#/goals/${encodeURIComponent(g.id)}" title="${esc(g.title)}">${goalEmblem(g)}</a>`).join('');
   const link = (p, cls, inner) => sid(p) ? `<a class="${cls}" href="#/sessions/${encodeURIComponent(sid(p))}">${inner}</a>` : `<span class="${cls}">${inner}</span>`;
   const roleWords = p => (p.role && p.role !== name(p) ? p.role : '');
-  const card = ([p, reps], i) => `<div class="cfg-ocard" data-i="${i}">
+  const card = ([p, reps]) => `<div class="cfg-ocard">
       <div class="hd">${link(p, 'nm', esc(name(p)))}<span class="cfg-marks">${marks(p)}</span></div>
       ${roleWords(p) ? link(p, 'role muted', esc(roleWords(p))) : ''}
       ${reps.map(([r, d]) => `<div class="cfg-orep"${d ? ` style="padding-left:${d * 10}px"` : ''}>${
@@ -134,48 +134,16 @@ function cfgOrgHTML(personas, sessions, goals, owner) {
   const items = top.map(p => [p, under(p.key, 0)]);
   // Whatever a loop left out still gets a card.
   for (const p of personas) if (!placed.has(p.key)) { placed.add(p.key); items.push([p, under(p.key, 0)]); }
-  // Drawn as three columns, the usual fit; cfgPackOrg repacks to the width.
-  const cols = cfgOrgCols(items.map(([, reps]) => CFG_OCARD_HEAD + reps.length), 3);
   return `<div class="cfg-org"><div class="cfg-me">${esc((owner || '').trim() || 'You')}</div><div class="cfg-ocards">${
-    cols.map(c => `<div class="cfg-ocol">${c.map(i => card(items[i], i)).join('')}</div>`).join('')}</div></div>`;
+    cfgOrgBySize(items, ([, reps]) => reps.length).map(card).join('')}</div></div>`;
 }
 
-// Columns, not rows: a grid row was as tall as its tallest card, so a short
-// team left a hole under it. Tallest first, each into the shortest column;
-// inside a column the cards keep their order. Returns k lists of card
-// indices. A card's head (name, role, padding, gap) is about this many
-// report lines.
-const CFG_OCARD_HEAD = 2.5;
-function cfgOrgCols(heights, k) {
-  k = Math.max(1, Math.min(k, heights.length));
-  const cols = Array.from({ length: k }, () => ({ h: 0, is: [] }));
-  heights.map((h, i) => [h, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([h, i]) => {
-    const c = cols.reduce((m, c) => (c.h < m.h ? c : m));
-    c.h += h; c.is.push(i);
-  });
-  return cols.map(c => c.is.sort((a, b) => a - b));
+// A grid whose rows line up, the biggest teams first, so the top row holds
+// the tall cards and the short ones sit together under them. Packing cards
+// into columns by height left no rows to read across. Ties keep their order.
+function cfgOrgBySize(ps, size) {
+  return ps.map((p, i) => [p, size(p), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
 }
-
-// Repack the drawn cards to as many 160px columns as the card's width holds,
-// by their real heights. After every paint and on resize.
-function cfgPackOrg() {
-  const box = document.querySelector('.cfg-ocards');
-  if (!box) return;
-  const cards = [...box.querySelectorAll('.cfg-ocard')];
-  if (!cards.length) return;
-  const order = cards.sort((a, b) => a.dataset.i - b.dataset.i);
-  const k = Math.max(1, Math.floor((box.clientWidth + 8) / (160 + 8)));
-  const cols = cfgOrgCols(order.map(c => c.offsetHeight + 8), k);
-  const now = [...box.children].map(col => [...col.children].map(c => Number(c.dataset.i)));
-  if (JSON.stringify(now) === JSON.stringify(cols)) return;
-  box.replaceChildren(...cols.map(is => {
-    const col = document.createElement('div');
-    col.className = 'cfg-ocol';
-    col.append(...is.map(i => order[i]));
-    return col;
-  }));
-}
-let cfgOrgObs = null;
 
 // Where a Mac's voice goes now, from its ear's last poll (/settings devices).
 function cfgEarWord(d) {
@@ -275,10 +243,6 @@ async function drawConfig(view) {
     <h3>Data sources</h3>
     ${src ? cfgSourcesHTML(groups) : failHTML('sources', 'pageRedraw()')}
   </div>`);
-  cfgPackOrg();
-  const box = document.querySelector('.cfg-ocards');
-  if (cfgOrgObs) cfgOrgObs.disconnect();
-  if (box && window.ResizeObserver) (cfgOrgObs = new ResizeObserver(() => cfgPackOrg())).observe(box);
 }
 
 views.config = { draw: drawConfig, redraw: () => (route.redraw ? pageRedraw() : render()) };

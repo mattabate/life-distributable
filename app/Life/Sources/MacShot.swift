@@ -61,6 +61,7 @@ enum MacApp {
     /// hard exit below (then a Task too) able to run. The hard exit waits on
     /// no main thread.
     @MainActor static func quit() {
+        MacResume.quitting()
         DispatchQueue.global().asyncAfter(deadline: .now() + 5) { exit(0) }
         CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
             if let app = shared { _ = app.perform(NSSelectorFromString("terminate:"), with: nil) }
