@@ -103,6 +103,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
     }
 
     #if targetEnvironment(macCatalyst)
+    func applicationWillTerminate(_ application: UIApplication) { MacResume.quitting() }
+
     /// Edit ▸ Find is ours (MacFind): the system's Find menu answers only a
     /// text view with its own find panel, so ⌘F on a page did nothing.
     override func buildMenu(with builder: UIMenuBuilder) {

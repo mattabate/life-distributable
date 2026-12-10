@@ -9,8 +9,8 @@
 #
 # The copy happens WHILE the app still runs: the staged build is copied beside
 # the app (/Applications/.life-next.app) ahead of time (again whenever the staged plist
-# changes — a re-stage), so the swap itself is two renames a beat after the
-# quit, and `running` is re-read right before them.
+# changes — a re-stage), so the swap itself is a few renames a beat after the
+# quit (the old app aside, the new one in, the old deleted), and `running` is re-read right before them.
 #
 #   mac-swap.sh [<installed app>]
 # The installed bundle is the argument, else LIFE_MAC_APP, else
@@ -51,8 +51,26 @@ while [ -d "$NEXT" ]; do
     fi
   fi
   if ! running; then
-    rm -rf "$APP"
-    mv "$PRE" "$APP"
+    # The old app goes aside, never away, until the new one is in its place:
+    # a copy that went missing would otherwise leave no app at all.
+    if [ ! -d "$PRE" ]; then PREPPED=""; sleep 1; continue; fi
+    OLD="$(dirname "$APP")/.$(basename "$APP" .app)-old.app"
+    # A run killed mid-swap left the old app aside: it goes back first, and
+    # an aside copy is deleted only while an app stands in its place.
+    [ -d "$APP" ] || [ ! -d "$OLD" ] || mv "$OLD" "$APP"
+    [ ! -d "$APP" ] || rm -rf "$OLD"
+    if [ -d "$APP" ] && ! mv "$APP" "$OLD"; then
+      log "could not move the old app aside; kept it"
+      rm -rf "$PRE" "$NEXT" "$DIR/relaunch" "$DIR/apply"
+      exit 0
+    fi
+    if ! mv "$PRE" "$APP"; then
+      if [ -d "$OLD" ] && mv "$OLD" "$APP"; then log "swap failed; put the old app back"
+      else log "swap failed and the old app could not go back: it is at $OLD"; fi
+      rm -rf "$PRE" "$NEXT" "$DIR/relaunch" "$DIR/apply"
+      exit 0
+    fi
+    rm -rf "$OLD"
     rm -rf "$NEXT" "$DIR/apply"
     if [ -f "$DIR/relaunch" ]; then
       rm -f "$DIR/relaunch"

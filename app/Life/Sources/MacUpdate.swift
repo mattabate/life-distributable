@@ -110,8 +110,25 @@ final class MacUpdate {
 /// his place does not.
 enum MacResume {
     private static var d: UserDefaults { .standard }
-    static var tab: String? { d.string(forKey: "mac.resume.tab") }
-    static var thread: String? { d.string(forKey: "mac.resume.thread") }
+    static var tab: String? { safe ? nil : d.string(forKey: "mac.resume.tab") }
+    static var thread: String? { safe ? nil : d.string(forKey: "mac.resume.thread") }
+    /// The last launch died inside 20 s, most likely on the page it reopened:
+    /// this one opens on Sessions, no chat, so a chat and the Install card are
+    /// always in reach, never a page that crashes every launch.
+    nonisolated(unsafe) private(set) static var safe = false
+    /// LifeApp.init: a mark that only 20 s of running clears.
+    static func launched() {
+        safe = d.object(forKey: launching) != nil
+        // Forgotten, not only skipped: the place that crashed must not come
+        // back on the launch after this one either.
+        if safe { d.removeObject(forKey: "mac.resume.tab"); d.removeObject(forKey: "mac.resume.thread") }
+        d.set(Date(), forKey: launching)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { UserDefaults.standard.removeObject(forKey: launching) }
+    }
+    /// A quit the app chose or was asked for (Cmd-Q, an Update) is
+    /// not a crash: the next launch reopens the same place.
+    static func quitting() { d.removeObject(forKey: launching) }
+    private static let launching = "mac.resume.launching"
     static func save(tab: String) { d.set(tab, forKey: "mac.resume.tab") }
     static func save(thread: String?) { d.set(thread, forKey: "mac.resume.thread") }
     /// The first Sessions page of this process has reopened the saved chat.

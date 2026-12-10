@@ -7,6 +7,8 @@ struct LifeApp: App {
     init() {
         #if targetEnvironment(macCatalyst)
         DeciderKeychain.probeIfAsked()
+        // After the probe, which exits at once: it is not a launch.
+        if ProcessInfo.processInfo.environment["LIFE_SHOT"] == nil { MacResume.launched() }
         MacHitTestGuard.install()
         #endif
         Perf.start()
