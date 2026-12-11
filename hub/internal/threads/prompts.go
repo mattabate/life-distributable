@@ -900,7 +900,7 @@ func (m *Manager) sendPrompt(p Prompt) (Prompt, error) {
 		if m.OnStarted != nil {
 			m.OnStarted(p, threadID)
 		}
-	} else if err := m.runRef(threadID, p.Author, role, kind, p.Text, p.Attachments, p.Replies, ""); err != nil {
+	} else if err := kept(threadID, m.runRef(threadID, p.Author, role, kind, p.Text, p.Attachments, p.Replies, "")); err != nil {
 		return fail(err)
 	}
 	now := time.Now()

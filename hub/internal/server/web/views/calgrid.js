@@ -330,12 +330,11 @@ function calRangeLabel() {
 // and every row wears the day it slipped from.
 function calRailHTML(cal) {
   const counts = calDayCounts(cal);
-  // Anytime = his undated to-dos (calendar items); Sessions waiting = the open
-  // asks a live session is blocked on (2026-09-28: "seperate the ones
-  // that are pure calendar from the two that are active waiting sessions").
-  // Order Due, Do soon, Anytime, Sessions waiting last (2026-10-23).
+  // Anytime = his undated to-dos (calendar items). The open asks a live
+  // session is blocked on are not listed here (2026-12-11): they are
+  // immediate things, on the Sessions list, and they crowded the rail.
+  // Order Due, Do soon, Anytime (2026-10-23).
   const anytime = (cal.anytime || []).filter(e => calShown(e) && e.item);
-  const waiting = (cal.anytime || []).filter(e => calShown(e) && !e.item);
   const overdue = (cal.overdue || []).filter(calShown);
   // Do soon (2026-09-28): his steps due on a LATER day — "upcoming events
   // like the homework should go in do soon (since not do today or in the
@@ -367,15 +366,12 @@ function calRailHTML(cal) {
       ${anytime.length ? anytime.map(e => calRailRow(e)).join('')
         : ''}
     </div>
-    ${waiting.length ? `<div class="cal-railsec">
-      <div class="cal-railhead">Sessions waiting <span class="cal-n">${waiting.length}</span></div>
-      ${waiting.map(e => calRailRow(e)).join('')}</div>` : ''}
   </aside>`;
 }
 
 // An undated row opens the same panel a grid event does. It is never
-// draggable: an "anytime" row is an open ASK, not a calendar item, and giving
-// it a date is `lifectl cal add`, not a PATCH — so the affordance would lie.
+// draggable: an "anytime" row has no day to move from, and giving it one is
+// an edit in its panel, so the affordance would lie.
 // An overdue row carries its day (and minute) — "Tue 16 20:00" — because the
 // rail is the one place a row sits away from its cell (`calWhenShort`, the
 // phone's `calWhenShort` prints the same words).

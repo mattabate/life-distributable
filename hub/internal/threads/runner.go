@@ -459,7 +459,7 @@ func (m *Manager) runRef(id, author, role, kind, text string, attachments []stri
 			}
 			// Live process: hand the message straight to claude's stdin — it
 			// is steered into the current turn or starts the next one.
-			return m.deliver(t, r)
+			return recorded(m.deliver(t, r))
 		}
 		if t.Status == "running" {
 			// Legacy run (no stdin) or one already winding down: stays
@@ -467,7 +467,30 @@ func (m *Manager) runRef(id, author, role, kind, text string, attachments []stri
 			return nil
 		}
 	}
-	return m.launch(t)
+	return recorded(m.launch(t))
+}
+
+// ErrRecorded: the words are in the session, queued for its next turn, but
+// handing them to a process failed. A caller must not send them anywhere
+// else (#342: that leaves them in two sessions).
+var ErrRecorded = errors.New("recorded, queued for the next turn")
+
+func recorded(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", ErrRecorded, err)
+}
+
+// kept reads a send's error the way a caller with a second session to try
+// must: ErrRecorded is logged and is no error, because session id holds the
+// words. The prompts engine and the router would each have sent them again.
+func kept(id string, err error) error {
+	if errors.Is(err, ErrRecorded) {
+		log.Printf("send: %s: %v", id, err)
+		return nil
+	}
+	return err
 }
 
 // steers: whether a message reaches a turn in flight. The owner's words do,

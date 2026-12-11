@@ -121,7 +121,7 @@ function cfgOrgHTML(personas, sessions, goals, owner) {
   const under = (b, depth) => kids(b).filter(p => !placed.has(p.key) && placed.add(p.key))
     .flatMap(p => [[p, depth], ...under(p.key, depth + 1)]);
   const marks = p => (p.goals || []).map(id => goalById.get(id)).filter(Boolean).map(g =>
-    `<a href="#/goals/${encodeURIComponent(g.id)}" title="${esc(g.title)}">${goalEmblem(g)}</a>`).join('');
+    `<a href="#/goals/${encodeURIComponent(g.id)}" aria-label="${esc(g.title)}" ${tipAttr({ title: g.title })}>${goalEmblem(g)}</a>`).join('');
   const link = (p, cls, inner) => sid(p) ? `<a class="${cls}" href="#/sessions/${encodeURIComponent(sid(p))}">${inner}</a>` : `<span class="${cls}">${inner}</span>`;
   const roleWords = p => (p.role && p.role !== name(p) ? p.role : '');
   const card = ([p, reps]) => `<div class="cfg-ocard">

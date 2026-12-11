@@ -100,7 +100,7 @@ func (m *Manager) CreateRouted(prompt string, attachments []string, via string) 
 	id, why := m.Route(prompt)
 	if id != "" {
 		note := m.routedNote(why)
-		if err := m.SendVia(id, note+prompt, attachments, via); err == nil {
+		if err := kept(id, m.SendVia(id, note+prompt, attachments, via)); err == nil {
 			t, err := m.Get(id)
 			return t, true, err
 		} else {
@@ -111,7 +111,7 @@ func (m *Manager) CreateRouted(prompt string, attachments []string, via string) 
 	// hands it on (routedNote says how).
 	if cs := m.CatchAll(); cs != "" && cs != id {
 		note := m.routedNote("no other role's lane holds it, so it is the chief of staff's to take or hand on")
-		if err := m.SendVia(cs, note+prompt, attachments, via); err == nil {
+		if err := kept(cs, m.SendVia(cs, note+prompt, attachments, via)); err == nil {
 			t, err := m.Get(cs)
 			return t, true, err
 		} else {

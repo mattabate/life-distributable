@@ -11,7 +11,12 @@
 // The caller records which happened ("source" | "new") and the session id.
 package deliver
 
-import "life/hub/internal/threads"
+import (
+	"errors"
+	"log"
+
+	"life/hub/internal/threads"
+)
 
 type Deliverer struct{ Thr *threads.Manager }
 
@@ -33,15 +38,25 @@ type Target struct {
 // ToSession sends the message and returns the session it reached and how
 // ("source" = relayed into t.ThreadID, "new" = a session it started). Which
 // session is threads.Reach("new-or:<id>") — the same meaning a prompt's
-// target has; a relay the session refuses falls through to a new one too.
+// target has; a relay the session refuses falls through to a new one too,
+// and the log says why (#342): gone or archived, or the send's own error. A
+// send that recorded the words and only failed to start the run
+// (threads.ErrRecorded) stays there, queued for that session's next turn:
+// starting a new session too would leave them in two.
 func (d Deliverer) ToSession(t Target) (threadID, how string, err error) {
-	target := "new"
 	if t.ThreadID != "" {
-		target = "new-or:" + t.ThreadID
-	}
-	if id, _ := d.Thr.Reach(target); id != "" {
-		if err := d.Thr.SendAttached(id, t.Relay, t.Attachments); err == nil {
-			return id, "source", nil
+		if id, _ := d.Thr.Reach("new-or:" + t.ThreadID); id == "" {
+			log.Printf("deliver: %s gone or archived, starting a new session", t.ThreadID)
+		} else {
+			err := d.Thr.SendAttached(id, t.Relay, t.Attachments)
+			if err == nil {
+				return id, "source", nil
+			}
+			if errors.Is(err, threads.ErrRecorded) {
+				log.Printf("deliver: %s: %v", id, err)
+				return id, "source", nil
+			}
+			log.Printf("deliver: relay into %s refused (%v), starting a new session", t.ThreadID, err)
 		}
 	}
 	proj := t.Project

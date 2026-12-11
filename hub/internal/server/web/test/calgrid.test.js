@@ -664,6 +664,10 @@ test('the rail trays: Overdue rows wear their day, Do soon its added day, Anytim
   assert.doesNotMatch(rail, /For you/);
   // An Anytime row has no day to wear.
   assert.match(rail, /<span class="dot"><\/span><span class="t">whenever<\/span>/);
+  // An open ask a session waits on is not a calendar row (2026-12-11).
+  const asks = calRailHTML({ ...cal, anytime: [row('whenever', ''), row('blocked', '', { item: false })] });
+  assert.doesNotMatch(asks, /Sessions waiting|blocked/);
+  assert.match(asks, /Anytime <span class="cal-n">1<\/span>/);
   // On its own day the row keeps the bare minute.
   assert.match(calEntryHTML(late), /overdue<\/span> · 20:00 · <span class="pill"/);
   // A do-soon to-do (2026-09-21): "added Sep 20" where a day would be.
