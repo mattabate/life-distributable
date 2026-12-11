@@ -657,12 +657,14 @@ func (s *Store) Add(r Rec) (Rec, error) {
 		stmt(`INSERT INTO items (id,src,created_at,updated_at,title,detail,kind,state,goal_id,thread_id,source,prev_id)
 		VALUES (?,'rec',?,?,?,?,?,'proposed',?,?,?,?)`,
 			r.ID, ts(now), ts(now), r.Title, strings.TrimSpace(r.Detail), r.Kind, nullable(r.GoalID), nullable(r.ThreadID), r.Source, nullable(r.PrevID)),
+		// A rec the owner hid stays hidden through every edit: the new row
+		// takes its prev's hidden_at.
 		stmt(`INSERT INTO recs (id,created_at,updated_at,title,detail,goal_id,thread_id,source,domain,kind,
-		cost_cents,cost_period,effort,confidence,because,expect,act_by,review_on,status,prev_id,model)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'proposed',?,?)`,
+		cost_cents,cost_period,effort,confidence,because,expect,act_by,review_on,status,prev_id,model,hidden_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'proposed',?,?,COALESCE((SELECT hidden_at FROM recs WHERE id=?),''))`,
 			r.ID, ts(now), ts(now), r.Title, strings.TrimSpace(r.Detail), nullable(r.GoalID), nullable(r.ThreadID), r.Source,
 			r.Domain, r.Kind, r.CostCents, r.CostPeriod, r.Effort, r.Confidence, strings.TrimSpace(r.Because),
-			strings.TrimSpace(r.Expect), r.ActBy, r.ReviewOn, nullable(r.PrevID), r.Model))
+			strings.TrimSpace(r.Expect), r.ActBy, r.ReviewOn, nullable(r.PrevID), r.Model, r.PrevID))
 	if err != nil {
 		return Rec{}, err
 	}

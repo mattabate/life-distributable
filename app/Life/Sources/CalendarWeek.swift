@@ -6,8 +6,8 @@ import SwiftUI
 /// week… only by week, not the full calendar. And the thing that was useful
 /// about the web app, was that on the side? It had the open action items…
 /// and it had like the different categories which I could tick on and
-/// off"). So: one week, Sunday to Saturday, beside the rail — mini month,
-/// Show, Overdue, Due, Do soon, Sessions waiting, Anytime — in the words and
+/// off"). So: one week, Sunday to Saturday, beside the rail (mini month,
+/// Show, Overdue, Due, Do soon, Anytime) in the words and
 /// order of `views/calgrid.js` `calRailHTML`. The rows, colours, piles and
 /// glyphs are the phone's (`CalendarGrid.swift`), which already match it.
 
@@ -60,7 +60,6 @@ struct CalRail: View, Equatable {
         let overdue = (view?.overdue ?? []).filter(shows)
         let due = (view?.due ?? []).filter(shows)
         let soon = (view?.soon ?? []).filter(shows)
-        let waiting = all.filter { $0.item != true }
         let anytime = all.filter { $0.item == true }
         // The console's `.cal-rail`: 226 wide, no card behind it — it sits on
         // the grey page — each section 16 below the last (the owner 2026-09-29:
@@ -74,7 +73,6 @@ struct CalRail: View, Equatable {
                 if !overdue.isEmpty { section("Overdue", count: overdue.count, color: calWebRed) { rows(overdue, dated: true) } }
                 if !due.isEmpty { section("Due", count: due.count) { rows(due, dated: true) } }
                 if !soon.isEmpty { section("Do soon", count: soon.count) { rows(soon, dated: true) } }
-                if !waiting.isEmpty { section("Sessions waiting", count: waiting.count) { rows(waiting, dated: false) } }
                 section("Anytime", count: anytime.count) { rows(anytime, dated: false) }
             }
             .padding(.bottom, 20)

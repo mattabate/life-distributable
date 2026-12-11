@@ -11,8 +11,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 globalThis.document = { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
+globalThis.window = { addEventListener() {} };
 const load = f => vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), { filename: f });
 load('ui.js');
+load('tip.js');
 load('views/goals.js');
 load('views/config.js');
 
@@ -60,7 +62,9 @@ test('team: a role carries the emblems of the goals it owns, unknown ids dropped
   const html = cfgTeamHTML(st, personas, sessions, goals);
   const sam = html.split('<strong>Sam</strong>')[1].split('<div class="cfg-orep"')[0];
   assert.equal((sam.match(/href="#\/goals\//g) || []).length, 2);
-  assert.match(sam, /title="Get fit"/);
+  // The name is the console's own tip card, not the browser's tooltip.
+  assert.match(sam, /aria-label="Get fit" data-tip="\{&quot;title&quot;:&quot;Get fit&quot;\}"/);
+  assert.doesNotMatch(sam, / title="/);
   const chef = html.split('<strong>Chef</strong>')[1];
   assert.equal((chef.split('</div>')[0].match(/href="#\/goals\//g) || []).length, 1, 'eat-well only');
 });

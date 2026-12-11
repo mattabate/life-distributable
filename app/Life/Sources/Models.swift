@@ -1128,7 +1128,7 @@ struct CalStep: Codable, Hashable, Identifiable {
 
 /// One row of the merged agenda: a calendar item (owner/agent/note), a
 /// session's projected check-in (run), a scheduler job, or an undated open
-/// ask (anytime work).
+/// ask (anytime work; the calendar draws only the undated to-dos among them).
 struct CalEntry: Codable, Identifiable, Hashable {
     var id: String
     var day: String

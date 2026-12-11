@@ -218,6 +218,34 @@ func TestDecideSetsReviewDate(t *testing.T) {
 	}
 }
 
+// An edit of a rec the owner hid keeps it out of the chat; one left shown
+// stays shown.
+func TestSupersedeKeepsHidden(t *testing.T) {
+	s := newStore(t, time.Date(2026, 12, 11, 1, 0, 0, 0, time.Local))
+	hid, _ := s.Add(Rec{Title: "Holiday shopping list", Domain: "home"})
+	if _, err := s.Hide(hid.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	shown, _ := s.Add(Rec{Title: "Running shopping list", Domain: "home"})
+	for _, c := range []struct {
+		prev   string
+		hidden bool
+	}{{hid.ID, true}, {shown.ID, false}} {
+		nw, err := s.Add(Rec{Title: "edited", Domain: "home", PrevID: c.prev})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (nw.HiddenAt != "") != c.hidden {
+			t.Errorf("supersede of %s: hidden_at %q, want hidden %v", c.prev, nw.HiddenAt, c.hidden)
+		}
+		if c.hidden {
+			if back, _ := s.Hide(nw.ID, false); back.HiddenAt != "" {
+				t.Error("show in its chat must still put the edited one back")
+			}
+		}
+	}
+}
+
 func TestSupersedeClosesPrevious(t *testing.T) {
 	s := newStore(t, time.Date(2026, 8, 23, 12, 0, 0, 0, time.Local))
 	old, _ := s.Add(Rec{Title: "Buy GLD", Domain: "money"})

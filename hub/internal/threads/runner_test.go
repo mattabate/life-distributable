@@ -2,6 +2,7 @@ package threads
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1844,5 +1845,51 @@ func TestRecapLabelsEachRelayRoad(t *testing.T) {
 	}
 	if strings.Count(r, "approved the hand-off") != 1 || strings.Contains(r, "[Meeting ") || strings.Contains(r, "[Handed to you") {
 		t.Fatalf("a relay was called approved, or a frame was kept:\n%s", r)
+	}
+}
+
+// A send that recorded the words but could not start the run says so
+// (ErrRecorded), so deliver.ToSession keeps them there instead of starting a
+// second session with them too (#342).
+func TestLaunchFailureAfterRecordIsErrRecorded(t *testing.T) {
+	m, _, _ := setup(t)
+	th, _ := m.Create("", "life", "", "Hello.", "", "", nil)
+	complete(t, m, th.ID, "Hi.")
+	m.Run = func(name string, args ...string) ([]byte, error) {
+		if len(args) > 0 && args[0] == "new-session" {
+			return []byte("no server"), errors.New("exit 1")
+		}
+		return nil, nil
+	}
+	err := m.SendAttached(th.ID, "Again.", nil)
+	if !errors.Is(err, ErrRecorded) {
+		t.Fatalf("err = %v", err)
+	}
+	var queued int
+	m.db.QueryRow(`SELECT COUNT(*) FROM thread_messages WHERE thread_id=? AND queued=1 AND text='Again.'`, th.ID).Scan(&queued)
+	if queued != 1 {
+		t.Fatalf("queued = %d", queued)
+	}
+	if err := m.SendAttached(th.ID+"x", "Lost.", nil); err == nil || errors.Is(err, ErrRecorded) {
+		t.Fatalf("a send to no session: %v", err)
+	}
+	// A prompt that half lands the same way is delivered, not failed: a failed
+	// one is sent again, and the session would hold the words twice.
+	p, err := m.Queue(Prompt{Author: "owner", Target: th.ID, Text: "Once."})
+	if err != nil || p.State != "delivered" || p.DeliveredThread != th.ID {
+		t.Fatalf("prompt = %+v, err = %v", p, err)
+	}
+	m.db.QueryRow(`SELECT COUNT(*) FROM thread_messages WHERE thread_id=? AND text='Once.'`, th.ID).Scan(&queued)
+	if queued != 1 {
+		t.Fatalf("the prompt's words are there %d times", queued)
+	}
+	// The router does not hand the same words to a second session either.
+	m.Pick, m.Local = nil, nil
+	before, _ := m.List(true)
+	m.StartTeam()
+	got, routed, err := m.CreateRouted("Route me.", nil, "app")
+	after, _ := m.List(true)
+	if err != nil || !routed || got.ID != m.CatchAll() || len(after) > len(before)+1 {
+		t.Fatalf("routed = %v to %s, err = %v, %d sessions (was %d)", routed, got.ID, err, len(after), len(before))
 	}
 }

@@ -2,8 +2,8 @@ import SwiftUI
 
 /// One forward-looking agenda mixing the owner's own
 /// dated steps, one-shot agent runs, reminders,
-/// every session's standing check-ins and the scheduler's jobs — plus the
-/// undated open asks as "anytime" work. A dated step becomes an ask on the
+/// every session's standing check-ins and the scheduler's jobs, plus the
+/// undated to-dos as "anytime" work. A dated step becomes an ask on the
 /// board the day it is due and the hub nags until it is closed, so nothing
 /// slips past.
 struct CalendarView: View {
@@ -361,7 +361,7 @@ struct CalendarView: View {
     /// sit in and belongs in the tray, exactly as it does in the console rail.
     private var byDay: [String: [CalEntry]] { shown.byDay }
     private var anytimeCount: Int {
-        ((view?.anytime ?? []) + (view?.overdue ?? []) + (view?.due ?? []) + (view?.soon ?? [])).filter { filters.shows($0) }.count
+        ((view?.anytime ?? []).filter { $0.item == true } + (view?.overdue ?? []) + (view?.due ?? []) + (view?.soon ?? [])).filter { filters.shows($0) }.count
     }
 
     @ViewBuilder private var grid: some View {
@@ -416,19 +416,11 @@ struct CalendarView: View {
                         HStack { Text("Do soon"); Spacer(); Text("\(soon.count)") }
                     }
                 }
-                // Anytime = the owner's undated to-dos (calendar items);
-                // Sessions waiting = the open asks a live session is blocked on.
-                let all = (view?.anytime ?? []).filter { filters.shows($0) }
-                let anytime = all.filter { $0.item == true }
-                let waiting = all.filter { $0.item != true }
-                if !waiting.isEmpty {
-                    Section {
-                        ForEach(waiting) { row($0, day: "") }
-                    } header: {
-                        HStack { Text("Sessions waiting"); Spacer(); Text("\(waiting.count)") }
-                    }
-                }
-                if !anytime.isEmpty || (overdue.isEmpty && due.isEmpty && soon.isEmpty && waiting.isEmpty) {
+                // Anytime = the owner's undated to-dos (calendar items). The
+                // open asks a live session is blocked on are not listed:
+                // immediate things, on the Sessions list (2026-12-11).
+                let anytime = (view?.anytime ?? []).filter { filters.shows($0) && $0.item == true }
+                if !anytime.isEmpty || (overdue.isEmpty && due.isEmpty && soon.isEmpty) {
                     Section {
                         if anytime.isEmpty {
                             Text("Nothing owed.").foregroundStyle(.secondary)
@@ -560,7 +552,6 @@ struct CalendarView: View {
                     let due = showPast ? [] : (v.due ?? []).filter { filters.shows($0) }
                     // Nor what is still ahead: Past is the days alone.
                     let anytime = showPast ? [] : v.anytime.filter { filters.shows($0) && $0.item == true }
-                    let waiting = showPast ? [] : v.anytime.filter { filters.shows($0) && $0.item != true }
                     let soon = showPast ? [] : (v.soon ?? []).filter { filters.shows($0) }
                     if !overdue.isEmpty {
                         Section {
@@ -580,19 +571,12 @@ struct CalendarView: View {
                         }
                     }
                     // Do soon: the owner's steps on a later day, the console's order
-                    // (Overdue, Due, Do soon, Sessions waiting, Anytime, the days).
+                    // (Overdue, Due, Do soon, Anytime, the days).
                     if !soon.isEmpty {
                         Section {
                             ForEach(soon) { row($0, day: $0.day, dated: true) }
                         } header: {
                             HStack { Text("Do soon"); Spacer(); Text("\(soon.count)") }
-                        }
-                    }
-                    if !waiting.isEmpty {
-                        Section {
-                            ForEach(waiting) { row($0, day: "") }
-                        } header: {
-                            HStack { Text("Sessions waiting"); Spacer(); Text("\(waiting.count)") }
                         }
                     }
                     if !anytime.isEmpty {
