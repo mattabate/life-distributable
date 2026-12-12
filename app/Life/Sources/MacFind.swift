@@ -31,6 +31,8 @@ import UIKit
     @ObservationIgnored private var matches: [Match] = []
     @ObservationIgnored private var overlay: FindOverlay?
     @ObservationIgnored private var observed: [NSKeyValueObservation] = []
+    @ObservationIgnored private var watched = Set<ObjectIdentifier>()
+    @ObservationIgnored private var repaint = false
     @ObservationIgnored private var tick: Timer?
 
     struct Match {
@@ -52,7 +54,7 @@ import UIKit
         shown = false
         matches = []; count = 0; current = 0
         tick?.invalidate(); tick = nil
-        observed = []
+        unwatch()
         overlay?.removeFromSuperview(); overlay = nil
     }
 
@@ -186,7 +188,6 @@ import UIKit
         }
         host.bringSubviewToFront(overlay!)
         var boxes: [(CGRect, Bool)] = []
-        var scrollers = Set<ObjectIdentifier>()
         let page = pageFrame == .zero ? window.bounds : pageFrame
         for (i, m) in matches.enumerated() {
             let f = window.convert(m.node.accessibilityFrame, from: window.screen.coordinateSpace)
@@ -194,7 +195,7 @@ import UIKit
             var clip = page
             if let sv = Self.scroller(at: CGPoint(x: f.midX, y: f.midY), in: window) {
                 clip = clip.intersection(sv.convert(sv.bounds, to: window))
-                if scrollers.insert(ObjectIdentifier(sv)).inserted { watch(sv) }
+                if watched.insert(ObjectIdentifier(sv)).inserted { watch(sv) }
             }
             for r in FindGeometry.rects(of: m.range, in: m.label, frame: f) {
                 let c = r.insetBy(dx: -2, dy: -1).intersection(clip)
@@ -204,11 +205,28 @@ import UIKit
         overlay?.boxes = boxes
     }
 
-    /// Repaint as a page scrolls under the boxes.
+    /// Repaint as a page scrolls under the boxes. Each scroll view is watched
+    /// once and a burst of scrolling is one repaint: every paint used to add
+    /// a watcher and every watcher a paint, so scrolling with the bar open
+    /// doubled the work at each step until the app hung.
     private func watch(_ sv: UIScrollView) {
         observed.append(sv.observe(\.contentOffset, options: []) { _, _ in
-            Task { @MainActor in MacFind.shared.paint() }
+            Task { @MainActor in MacFind.shared.scrolled() }
         })
+    }
+
+    private func scrolled() {
+        guard !repaint else { return }
+        repaint = true
+        Task {
+            repaint = false
+            paint()
+        }
+    }
+
+    private func unwatch() {
+        observed = []
+        watched = []
     }
 
     /// The page redraws on its poll; while the bar is open the matches are
@@ -219,7 +237,7 @@ import UIKit
         tick = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in
             Task { @MainActor in
                 let f = MacFind.shared
-                if f.shown, UIApplication.shared.applicationState == .active { f.observed = []; f.search(keep: true) }
+                if f.shown, UIApplication.shared.applicationState == .active { f.unwatch(); f.search(keep: true) }
             }
         }
     }
@@ -253,7 +271,26 @@ final class FindOverlay: UIView {
 enum FindGeometry {
     private static let sizes: [CGFloat] = [10, 11, 11.5, 12, 12.5, 13, 14, 15, 16, 17, 19, 22, 26, 30]
 
-    static func rects(of range: NSRange, in text: String, frame: CGRect) -> [CGRect] {
+    /// Where the words sat in a box of a given size, from the box's corner:
+    /// a scroll moves the box and changes nothing else, and the 28 layouts
+    /// below are far too slow to run for every match at every step of one.
+    private struct Key: Hashable {
+        let text: String
+        let location, length: Int
+        let width, height: CGFloat
+    }
+    @MainActor private static var fitted: [Key: [CGRect]] = [:]
+
+    @MainActor static func rects(of range: NSRange, in text: String, frame: CGRect) -> [CGRect] {
+        let key = Key(text: text, location: range.location, length: range.length, width: frame.width, height: frame.height)
+        if fitted[key] == nil {
+            if fitted.count > 2000 { fitted = [:] }
+            fitted[key] = measure(range, text, CGRect(origin: .zero, size: frame.size))
+        }
+        return fitted[key]!.map { $0.offsetBy(dx: frame.minX, dy: frame.minY) }
+    }
+
+    private static func measure(_ range: NSRange, _ text: String, _ frame: CGRect) -> [CGRect] {
         var best: (err: CGFloat, rects: [CGRect])?
         for s in sizes {
             for w in [UIFont.Weight.regular, .semibold] {

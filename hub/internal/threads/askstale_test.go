@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+// The owner's reply on a card marks it answered; the session's new words on
+// that card hand it back at once, so it is open (on the board, its line
+// spoken) before the turn ends and no second card is raised beside it. A
+// detail-only fix says nothing new: the card stays with the session.
+func TestRewordAfterReplyOnTheCardReopensIt(t *testing.T) {
+	m, _, _ := setup(t)
+	th, _ := m.CreateIdle("me", "Me", "life")
+	agent := "claude:thread:" + th.ID
+	a, _ := m.AddAsk(th.ID, "", "Send your reply to the recruiter", "", "physical", "")
+	m.markAnswered(th.ID, "ask:"+a.ID)
+	got, err := m.RewordAsk(a.ID, "Send the short no to the recruiter", "", "Hey, the short no is drafted.", agent)
+	if err != nil || got.State != "open" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	var from, to string
+	m.db.QueryRow(`SELECT from_state, to_state FROM item_events WHERE item_id=? ORDER BY id DESC LIMIT 1`, a.ID).Scan(&from, &to)
+	if from != "answered" || to != "open" {
+		t.Fatalf("trail %s→%s", from, to)
+	}
+	b, _ := m.AddAsk(th.ID, "", "Pick a date", "", "decision", "")
+	m.markAnswered(th.ID, "ask:"+b.ID)
+	if got, err := m.RewordAsk(b.ID, "", "1. Pick it.", "", agent); err != nil || got.State != "answered" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
 // An ask's move checks the state its caller read: a Done landing as a turn
 // ends is not flipped back to open by an earlier read, and a Done tapped on
 // two surfaces at once queues one prompt, not two.

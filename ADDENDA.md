@@ -2349,3 +2349,23 @@ Entry format:
 - For: everyone (console)
 - Fix: Hovering a goal's emblem on the Team card showed the browser's own tooltip, late and far wider than the goal's name. It now shows the console's tip card, sized to the name. A tip card that is only a title is drawn compact everywhere.
 - How: same merge as add-0008, then `make webcheck`, then `ops/hub.sh restart`. By hand: `hub/internal/server/web/views/config.js` (`cfgOrgHTML`: `tipAttr` in place of `title`), `app.css` (`.tip:has(> .tip-h:only-child)`), `test/config.test.js` (loads `tip.js`).
+
+## add-0387 · 2026-12-12 · A card you replied on comes straight back when its session rewords it
+- For: everyone (hub)
+- Fix: When you answer a card (a reply on it, or its button) and the session then gives that same card new words for you, the card stayed marked answered until the turn ended. Until then it was off your board, its new line was dropped by the voice queue as already answered, and a session that looked for its open card could raise a second one beside it. A reworded card that carries a new title or message is now open again at once, moved below your newest message. A detail-only edit still moves and reopens nothing. The write also checks the state it read, so a Done that lands at the same moment is never put back to open.
+- How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/threads/asks.go` (`RewordAsk`: `moved` is also true for an answered card, a moved card's state is set to open with the trail line answered to open, and the UPDATE carries `AND state=?`), `askstale_test.go` (`TestRewordAfterReplyOnTheCardReopensIt`), `shared/api.md` (the reword section).
+
+## add-0388 · 2026-12-12 · Desktop: scrolling with the Find bar open no longer hangs the app
+- For: desktop app
+- Fix: With Find open and matches on the page, each repaint of the yellow boxes added one more scroll watcher and each watcher asked for one more repaint, so a few steps of scrolling doubled the work until the app stopped answering. Each scroll view is now watched once, a burst of scrolling is one repaint, and where a match sits in its box is measured once per box size instead of on every step.
+- How: same merge as add-0008, then `make check`, then `make mac`. By hand: `app/Life/Sources/MacFind.swift` (`watched`, `scrolled`, `unwatch`, `FindGeometry.rects` with its `fitted` cache over `measure`).
+
+## add-0389 · 2026-12-12 · Desktop picture viewer: a zoom bar that comes up whole, and double-click to zoom
+- For: desktop app
+- Fix: The zoom bar over an opened picture could come up too narrow, with the percent missing and the + half under Fit, and a click that just missed the + closed the picture. The bar is now laid out by constraints, a click on it or just beside it never closes, + and - step by one and a half, and a double-click on the picture goes to Actual size at the pointer and back to fitted, for a mouse with no pinch. Two things to know: a single click on the fitted picture now closes it after the double-click wait (about a third of a second; a click outside it still closes at once), and a double-click on a picture already at its actual size does nothing.
+- How: same merge as add-0008, then `make check`, then `make mac`. By hand: `app/Life/Sources/MacLightbox.swift` (`LightboxView`: the bar's constraints, `doubleTapped`, `actualSize(about:)`, `gestureRecognizer(_:shouldReceive:)`).
+
+## add-0390 · 2026-12-12 · Play on an ask card stops when the card is closed
+- For: phone and desktop app
+- Fix: If you pressed Play on an ask card and then closed it (Read it, Done) while it was still speaking, the line ran on to its end. Closing the card now stops the app saying that card's line, whether you pressed Play or it was being announced. Approval cards are unchanged.
+- How: same merge as add-0008, then `make check`, then `make ship`. By hand: `app/Life/Sources/AskCards.swift` (`AskCard`: `.onChange(of: closed)` stops `Speaker.shared` when it is saying this card's line).

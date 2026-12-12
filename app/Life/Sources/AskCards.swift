@@ -135,6 +135,12 @@ struct AskCard: View {
                 Button { UIPasteboard.general.url = u } label: { Label("Copy link", systemImage: "link") }
             }
         }
+        // Answered = unsaid, the owner's own Play of it included: the replay
+        // used to run on after the card was closed.
+        .onChange(of: closed) { _, now in
+            let line = (a.said ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if now, !line.isEmpty, Speaker.shared.saying == line { Speaker.shared.stop() }
+        }
         .sheet(item: $responding) { RespondSheet(subject: RespondSubject(ask: a, first: $0.outcome), reload: reload) }
     }
 
