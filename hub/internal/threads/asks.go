@@ -301,7 +301,8 @@ func (m *Manager) SetAskGoal(id, goal string) (Ask, error) {
 // leads with (`said`; a dated step's `say` until it fires), its steps — so a
 // card the owner's later words made stale reads true again instead of being
 // closed and raised anew. Quiet - no push, no wake - unless the owner has written
-// since the card was raised (below); the row keeps its id and state and the
+// since the card was raised (below); the row keeps its id (and its state,
+// but for an answered card that moves, which is open again) and the
 // trail records the rewrite. "" leaves a field as it is. A closed card
 // keeps its words (they are what the owner answered), and an error card is the
 // hub's, not an agent's.
@@ -344,27 +345,43 @@ func (m *Manager) RewordAsk(id, title, detail, say, by string) (Ask, error) {
 	// there is one. Rewording in place left nothing new below what they said,
 	// and it read as silence. Only the words they see or hear move it - a
 	// detail-only fix stays quiet where it is - and a dated step is placed by
-	// its own day, not by this.
-	moved := (title != "" || say != "") && !a.Step() && m.saidSince(a.ThreadID, a.CreatedAt)
+	// its own day, not by this. A card the owner answered (a reply on it, or
+	// its button) counts whatever the messages say: its answered state is
+	// their word.
+	moved := (title != "" || say != "") && !a.Step() && (a.State == "answered" || m.saidSince(a.ThreadID, a.CreatedAt))
 	note := "reworded: " + strings.Join(changed, ", ")
+	to := a.State
 	if moved {
 		sets, args = append(sets, "created_at=?, message_id=NULL, run_id=?"), append(args, now, nullable(m.LiveRun(a.ThreadID)))
 		note += "; moved below the newest message"
+		// Their reply marked it answered; the moved card is the answer back,
+		// so it is open again now, before its line goes out. Left answered
+		// until the turn ended it was off the board, the voice queue dropped
+		// its line as answered before its turn, and a session that looked for
+		// its own open card raised a second one beside it.
+		to = "open"
+		sets = append(sets, "state='open'")
 	}
-	args = append(args, id)
+	// The write checks the state read above (as moveAsk does): a Done landing
+	// between the read and here is not put back to open.
+	args = append(args, id, a.State)
 	tx, err := m.db.Begin()
 	if err != nil {
 		return Ask{}, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE items SET `+strings.Join(sets, ", ")+` WHERE id=?`, args...); err != nil {
+	res, err := tx.Exec(`UPDATE items SET `+strings.Join(sets, ", ")+` WHERE id=? AND state=?`, args...)
+	if err != nil {
 		return Ask{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Ask{}, errors.New("a closed card keeps its words")
 	}
 	if err := store.StampItem(tx, id); err != nil {
 		return Ask{}, err
 	}
 	if _, err := tx.Exec(`INSERT INTO item_events (item_id, ts, actor, from_state, to_state, note) VALUES (?,?,?,?,?,?)`,
-		id, now, by, a.State, a.State, note); err != nil {
+		id, now, by, a.State, to, note); err != nil {
 		return Ask{}, err
 	}
 	if err := tx.Commit(); err != nil {

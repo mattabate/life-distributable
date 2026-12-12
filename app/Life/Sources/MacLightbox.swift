@@ -207,6 +207,13 @@ final class LightboxView: UIView, UIGestureRecognizerDelegate {
         let tap = UITapGestureRecognizer(target: self, action: #selector(closeTapped))
         tap.delegate = self
         addGestureRecognizer(tap)
+        // A mouse has no pinch: a double-click on the picture goes to Actual
+        // size where the pointer is, and back to fitted.
+        let twice = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        twice.numberOfTapsRequired = 2
+        twice.delegate = self
+        addGestureRecognizer(twice)
+        tap.require(toFail: twice)
         // A trackpad pinch zooms about the pointer; a click-drag or a
         // two-finger scroll moves the zoomed picture, inside the window.
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
@@ -244,6 +251,12 @@ final class LightboxView: UIView, UIGestureRecognizerDelegate {
         }
         bar.isHidden = true
         addSubview(bar)
+        // Laid out by constraints: measured by hand before its buttons had
+        // resolved, the bar came up too narrow, the percent squeezed out and
+        // the + half under Fit.
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([bar.centerXAnchor.constraint(equalTo: centerXAnchor),
+                                     bar.topAnchor.constraint(equalTo: topAnchor, constant: 14)])
     }
     private let bar = UIStackView()
     private let percent = UILabel()
@@ -323,8 +336,6 @@ final class LightboxView: UIView, UIGestureRecognizerDelegate {
         // The percent is of the file's own pixels, as Preview counts it.
         let natural = image.map { $0.size.width * $0.scale } ?? 0
         percent.text = natural > 0 && fitted.width > 0 ? "\(Int((fitted.width * zoom / natural * 100).rounded()))%" : ""
-        let size = bar.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        bar.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: 14, width: size.width, height: size.height)
         bar.isHidden = image == nil
         bringSubviewToFront(bar)
     }
@@ -358,20 +369,33 @@ final class LightboxView: UIView, UIGestureRecognizerDelegate {
     }
 
     private var middle: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
-    @objc private func zoomIn() { zoomTo(zoom * 1.25, about: middle) }
-    @objc private func zoomOut() { zoomTo(zoom / 1.25, about: middle) }
+    // A step of one and a half: a tall page fitted at 12% is readable in
+    // four clicks, not eight.
+    @objc private func zoomIn() { zoomTo(zoom * 1.5, about: middle) }
+    @objc private func zoomOut() { zoomTo(zoom / 1.5, about: middle) }
     @objc private func zoomFit() { zoomTo(1, about: middle) }
     /// One pixel of the file to a point; a picture already that size stays fitted.
-    @objc private func zoomActual() {
+    @objc private func zoomActual() { actualSize(about: middle) }
+    private func actualSize(about p: CGPoint) {
         guard let img = image, fitted.width > 0 else { return }
-        zoomTo(img.size.width * img.scale / fitted.width, about: middle)
+        zoomTo(img.size.width * img.scale / fitted.width, about: p)
+    }
+    @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
+        if zoom > 1 { zoomFit() } else { actualSize(about: g.location(in: self)) }
     }
 
     // A click anywhere but the link closes (the web's `e.target.tagName !== 'A'`);
-    // on a zoomed picture it does not, so a look around never loses it.
+    // on a zoomed picture it does not, so a look around never loses it. Nor
+    // does a click on the zoom bar or just beside it: a near miss of the +
+    // closed the picture.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if touch.view is UIControl { return false }
-        if g is UITapGestureRecognizer, zoom > 1 { return !imageView.frame.contains(touch.location(in: self)) }
+        let p = touch.location(in: self)
+        if let t = g as? UITapGestureRecognizer {
+            if !bar.isHidden, bar.frame.insetBy(dx: -24, dy: -14).contains(p) { return false }
+            if t.numberOfTapsRequired == 2 { return image != nil && imageView.frame.contains(p) }
+            if zoom > 1 { return !imageView.frame.contains(p) }
+        }
         return true
     }
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool {
