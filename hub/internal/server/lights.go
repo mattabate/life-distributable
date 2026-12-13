@@ -28,6 +28,8 @@ type lightsSet struct {
 	Color   string `json:"color,omitempty"`
 	Temp    *int   `json:"temp,omitempty"`
 	Dimming *int   `json:"dimming,omitempty"`
+	Scene   string `json:"scene,omitempty"`
+	Speed   *int   `json:"speed,omitempty"`
 }
 
 type lightsSlot struct {
@@ -37,6 +39,8 @@ type lightsSlot struct {
 	Color   string `json:"color,omitempty"`
 	Temp    *int   `json:"temp,omitempty"`
 	Dimming *int   `json:"dimming,omitempty"`
+	Scene   string `json:"scene,omitempty"`
+	Speed   *int   `json:"speed,omitempty"`
 }
 
 type lightsSchedule struct {
@@ -67,14 +71,14 @@ func (s *Server) getLights(w http.ResponseWriter, r *http.Request) {
 	s.lightsCall(w, "GET", "/lights", nil)
 }
 
-// postLights: POST /api/v1/lights {which?, off?, color?, temp?, dimming?} —
+// postLights: POST /api/v1/lights {which?, off?, color?, temp?, dimming?, scene?, speed?} —
 // set them; the other hub checks the values and answers per bulb.
 func (s *Server) postLights(w http.ResponseWriter, r *http.Request) {
 	var in lightsSet
 	if !decode(w, r, &in, 4<<10) {
 		return
 	}
-	for _, e := range []string{lightsWord("which", in.Which), lightsWord("color", in.Color)} {
+	for _, e := range []string{lightsWord("which", in.Which), lightsWord("color", in.Color), lightsWord("scene", in.Scene)} {
 		if e != "" {
 			jsonErr(w, 400, e)
 			return
@@ -110,7 +114,7 @@ func (s *Server) postLightsSchedule(w http.ResponseWriter, r *http.Request) {
 			jsonErr(w, 400, "slots: each needs from and to")
 			return
 		}
-		errs = append(errs, lightsWord("days", sl.Days), lightsWord("from", sl.From), lightsWord("to", sl.To), lightsWord("color", sl.Color))
+		errs = append(errs, lightsWord("days", sl.Days), lightsWord("from", sl.From), lightsWord("to", sl.To), lightsWord("color", sl.Color), lightsWord("scene", sl.Scene))
 	}
 	for _, e := range errs {
 		if e != "" {

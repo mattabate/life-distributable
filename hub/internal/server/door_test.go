@@ -364,13 +364,16 @@ func TestLightsThroughALink(t *testing.T) {
 	if w := s.do(t, "POST", "/api/v1/lights", map[string]any{"which": "Bedroom", "color": "blue", "dimming": 40, "mac": "a8bb50aabbcc", "evil": 1}); w.Code != 200 || gotBody != `{"which":"Bedroom","color":"blue","dimming":40}` {
 		t.Fatal("set:", w.Code, gotBody)
 	}
+	if w := s.do(t, "POST", "/api/v1/lights", map[string]any{"which": "Living room", "scene": "ocean", "speed": 150}); w.Code != 200 || gotBody != `{"which":"Living room","scene":"ocean","speed":150}` {
+		t.Fatal("scene:", w.Code, gotBody)
+	}
 	if w := s.do(t, "POST", "/api/v1/lights", map[string]any{"which": "many"}); w.Code != 429 {
 		t.Fatal("their cap passes back:", w.Code)
 	}
 	if w := s.do(t, "GET", "/api/v1/lights/schedule", nil); w.Code != 200 || gotPath != "/api/v1/guest/lights/schedule" {
 		t.Fatal("schedules:", w.Code, gotPath)
 	}
-	if w := s.do(t, "POST", "/api/v1/lights/schedule", map[string]any{"which": "Bathroom", "slots": []map[string]any{{"days": "mon-fri", "from": "09:00", "to": "10:00", "color": "red", "dimming": 100, "power": 3}}}); w.Code != 200 || gotBody != `{"which":"Bathroom","slots":[{"days":"mon-fri","from":"09:00","to":"10:00","color":"red","dimming":100}]}` {
+	if w := s.do(t, "POST", "/api/v1/lights/schedule", map[string]any{"which": "Bathroom", "slots": []map[string]any{{"days": "mon-fri", "from": "09:00", "to": "10:00", "color": "red", "dimming": 100, "power": 3}, {"from": "19:00", "to": "23:00", "scene": "fireplace", "speed": 50}}}); w.Code != 200 || gotBody != `{"which":"Bathroom","slots":[{"days":"mon-fri","from":"09:00","to":"10:00","color":"red","dimming":100},{"from":"19:00","to":"23:00","scene":"fireplace","speed":50}]}` {
 		t.Fatal("schedule:", w.Code, gotBody)
 	}
 	if w := s.do(t, "POST", "/api/v1/lights/schedule", map[string]any{"which": "Bathroom"}); w.Code != 200 || gotBody != `{"which":"Bathroom","slots":[]}` {

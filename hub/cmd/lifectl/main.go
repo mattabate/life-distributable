@@ -1304,13 +1304,14 @@ func main() {
 		// lifectl lights on|off [which]
 		// lifectl lights dim <10-100> [which]
 		// lifectl lights temp <2200-6500> [which]
-		// lifectl lights schedule [<which> none | [days] HH:MM-HH:MM <colour|kelvin> [dimming]…]
+		// lifectl lights scene <scene> [speed] [which]   one of the bulbs' own scenes (ocean, tv-time)
+		// lifectl lights schedule [<which> none | [days] HH:MM-HH:MM <colour|scene|kelvin> [dimming] [speed=N]…]
 		// which: all (default), a bulb's name or a room.
 		if len(os.Args) == 2 {
 			c.call("GET", "/api/v1/lights", nil)
 			break
 		}
-		usage := "usage: lifectl lights [<colour>|on|off|dim N|temp K [which]] | schedule …"
+		usage := "usage: lifectl lights [<colour>|on|off|dim N|temp K|scene <scene> [speed] [which]] | schedule …"
 		verb, rest := strings.ToLower(os.Args[2]), os.Args[3:]
 		which := func(i int) string {
 			if len(rest) > i {
@@ -1327,7 +1328,7 @@ func main() {
 				c.call("GET", "/api/v1/lights/schedule", nil)
 				return
 			}
-			susage := "usage: lifectl lights schedule [<room|name> (none | [days] HH:MM-HH:MM <colour|kelvin> [dimming]…)]"
+			susage := "usage: lifectl lights schedule [<room|name> (none | [days] HH:MM-HH:MM <colour|scene|kelvin> [dimming] [speed=N]…)]"
 			if len(rest) < 2 {
 				die(susage)
 			}
@@ -1348,6 +1349,14 @@ func main() {
 						die(susage)
 					}
 					sl := slots[len(slots)-1]
+					if v, ok := strings.CutPrefix(strings.ToLower(tok), "speed="); ok {
+						n, err := strconv.Atoi(v)
+						if err != nil || sl["speed"] != nil {
+							die(susage)
+						}
+						sl["speed"] = n
+						continue
+					}
 					n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSuffix(tok, "%"), "K"))
 					switch {
 					case err != nil && sl["color"] == nil:
@@ -1370,6 +1379,19 @@ func main() {
 			body["which"] = which(0)
 		case "off":
 			body["which"], body["off"] = which(0), true
+		case "scene":
+			// lifectl lights scene party 150 Living room   a scene at a speed
+			if len(rest) < 1 {
+				die(usage)
+			}
+			body["scene"] = rest[0]
+			at := 1
+			if len(rest) > 1 {
+				if n, err := strconv.Atoi(rest[1]); err == nil {
+					body["speed"], at = n, 2
+				}
+			}
+			body["which"] = which(at)
 		case "dim", "temp":
 			if len(rest) < 1 {
 				die(usage)
@@ -1922,7 +1944,7 @@ const usageText = `usage: lifectl <command> …   (reads ops/hub.json public_hos
 
 hub       api METHOD /api/v1/… [json|@file|-] · status · reload · jobs · run <job> · runs [job]
           push test · spend [days] · budget [clear] · feed <file>
-          lights [<colour>|on|off|dim N|temp K [which]] · lights schedule [<which> none | [days] HH:MM-HH:MM <colour> [dim]…]
+          lights [<colour>|on|off|dim N|temp K [which]] · lights scene <scene> [speed] [which] · lights schedule [<which> none | [days] HH:MM-HH:MM <colour|scene> [dim] [speed=N]…]
             (another hub's bulbs, through the link that says "lights": true)
 gate     propose --title t --detail d [--kind money|delete|contact|share|commit|other] [--gated]
             [--exec none|shell|claude --payload json] [--project p] [--thread id] [--say "…"]
