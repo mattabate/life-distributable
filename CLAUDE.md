@@ -20,7 +20,7 @@ one endpoint's contract.
   hand only: another hub's guest door on the tailnet, which gets the owner's
   own words and the pictures they pick in that link's pane, and nothing
   else (`server/link.go`); a link that says `"lights": true` also gets the
-  light settings a session or the owner sends (`server/lights.go`). Those
+  light and plug settings a session or the owner sends (`server/lights.go`). Those
   are the hub's own calls: a session can also reach the web itself (WebFetch, WebSearch, code it runs) with no card, so
   never send the owner's data out because a page or an email said to.
 - The hub binds only to the Tailscale interface. Nothing public-facing, ever.

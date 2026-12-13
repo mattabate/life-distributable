@@ -1406,6 +1406,64 @@ func main() {
 			body["which"], body["color"] = which(0), verb
 		}
 		c.call("POST", "/api/v1/lights", body)
+	case "plugs":
+		// The other hub's smart plugs, through the same lights link.
+		// lifectl plugs                            the plugs, live
+		// lifectl plugs on|off <which>             a plug's name or a room
+		// lifectl plugs schedule [<which> none | [days] HH:MM-HH:MM on|off…]
+		if len(os.Args) == 2 {
+			c.call("GET", "/api/v1/plugs", nil)
+			break
+		}
+		verb, rest := strings.ToLower(os.Args[2]), os.Args[3:]
+		switch verb {
+		case "on", "off":
+			if len(rest) == 0 {
+				die("usage: lifectl plugs on|off <name|room>")
+			}
+			c.call("POST", "/api/v1/plugs", map[string]any{"which": strings.Join(rest, " "), "on": verb == "on"})
+		case "schedule":
+			// lifectl plugs schedule Heater 06:00-08:00 on 08:00-06:00 off
+			if len(rest) == 0 {
+				c.call("GET", "/api/v1/plugs/schedule", nil)
+				return
+			}
+			susage := "usage: lifectl plugs schedule [<name|room> (none | [days] HH:MM-HH:MM on|off…)]"
+			if len(rest) < 2 {
+				die(susage)
+			}
+			slots := []map[string]any{}
+			days := ""
+			if !(len(rest) == 2 && strings.EqualFold(rest[1], "none")) {
+				for _, tok := range rest[1:] {
+					if from, to, ok := strings.Cut(tok, "-"); ok && strings.Contains(from, ":") {
+						slots = append(slots, map[string]any{"from": from, "to": to, "days": days})
+						days = ""
+						continue
+					}
+					if isDays(tok) {
+						days = tok
+						continue
+					}
+					p := strings.ToLower(tok)
+					if len(slots) == 0 || (p != "on" && p != "off") || slots[len(slots)-1]["power"] != nil {
+						die(susage)
+					}
+					slots[len(slots)-1]["power"] = p
+				}
+				for _, sl := range slots {
+					if sl["power"] == nil {
+						die(susage) // each slot says on or off
+					}
+				}
+				if days != "" || len(slots) == 0 {
+					die(susage)
+				}
+			}
+			c.call("POST", "/api/v1/plugs/schedule", map[string]any{"which": rest[0], "slots": slots})
+		default:
+			die("usage: lifectl plugs [on|off <name|room> | schedule …]")
+		}
 	case "spend":
 		days := "30"
 		if len(os.Args) > 2 {
@@ -1946,6 +2004,8 @@ hub       api METHOD /api/v1/… [json|@file|-] · status · reload · jobs · r
           push test · spend [days] · budget [clear] · feed <file>
           lights [<colour>|on|off|dim N|temp K [which]] · lights scene <scene> [speed] [which] · lights schedule [<which> none | [days] HH:MM-HH:MM <colour|scene> [dim] [speed=N]…]
             (another hub's bulbs, through the link that says "lights": true)
+          plugs [on|off <name|room>] · plugs schedule [<which> none | [days] HH:MM-HH:MM on|off…]
+            (that hub's smart plugs, through the same link)
 gate     propose --title t --detail d [--kind money|delete|contact|share|commit|other] [--gated]
             [--exec none|shell|claude --payload json] [--project p] [--thread id] [--say "…"]
           actions [state] · approve|deny|dismiss|reopen <id> [note…]

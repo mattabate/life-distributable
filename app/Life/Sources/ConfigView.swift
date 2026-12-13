@@ -29,6 +29,8 @@ struct ConfigData: Sendable {
     /// The roles (`GET /threads?persona=1`); empty with team mode off.
     var people: [Thread]?
     var settings: HubSettings?
+    /// The link that shares another hub's bulbs and plugs: the Lights card.
+    var lightsLink: HubLink?
 }
 
 /// The part of `GET /settings` this page reads: owner_name, hub.json's name
@@ -178,6 +180,7 @@ struct ConfigView: View {
                         block("Goals", opens: { GoalsView() }) { goals(d.goals) }
                     }
                     heading("Data sources").padding(.top, 6).id("sources")
+                    if let l = d.lightsLink { lightsCard(l) }
                     sources(d.sources.groups)
                         #if targetEnvironment(simulator)
                         // LIFE_SCROLL=sources ops/screens.sh more:config — the sections are below the fold.
@@ -209,7 +212,8 @@ struct ConfigView: View {
             let st = try? await hub.status()
             let people = try? await hub.personaThreads()
             let set = try? await hub.settings()
-            return ConfigData(quota: q, model: m, goals: g, sources: try await hub.sources(), status: st, people: people, settings: set)
+            let lights = (try? await hub.links())?.first { $0.lights == true }
+            return ConfigData(quota: q, model: m, goals: g, sources: try await hub.sources(), status: st, people: people, settings: set, lightsLink: lights)
         }
     }
 
@@ -685,6 +689,30 @@ struct ConfigView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The home's bulbs and plugs, another hub's through the lights link:
+    /// one card the width of a source card, opening LightsView (the
+    /// console's cfgLightsHTML).
+    private func lightsCard(_ l: HubLink) -> some View {
+        NavigationLink { LightsView() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "lightbulb.fill").font(.system(size: 15)).foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background(Color(hex: "#D97706"), in: RoundedRectangle(cornerRadius: 7))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Lights").font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Text("Bulbs and plugs, shared by \(l.title)").font(.system(size: 12)).foregroundStyle(muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(muted)
+            }
+            .padding(EdgeInsets(top: 10, leading: 13, bottom: 10, trailing: 12))
+            .frame(maxWidth: mac ? 420 : .infinity, alignment: .leading)
+            .background(panel, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(line, lineWidth: 1) }
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
     }
 
     private func card(_ r: SourceRef) -> some View {

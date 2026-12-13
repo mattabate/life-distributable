@@ -368,6 +368,10 @@ type Manager struct {
 	// desktop, web). The preamble names them so a session builds a change
 	// for those and leaves the rest until asked. Empty reads as all three.
 	Surfaces []string
+	// Lights: a hub.json link shares another hub's bulbs and plugs
+	// (config.LightsLink), so the preamble tells sessions lifectl lights
+	// and lifectl plugs reach them.
+	Lights bool
 	// WarmRouter: StartTeam keeps the local router warm (WarmLocal,
 	// once per process). main sets it; tests leave it off.
 	WarmRouter bool
@@ -1274,6 +1278,9 @@ func (m *Manager) systemPreamble(t Thread) string {
 		sched = "This thread has a schedule (" + t.Schedule + "): you are woken with a check-in prompt on that cadence, with full memory of this conversation.\n"
 	}
 	sched += "Roles (`lifectl personas`): a role's work goes to its session by relay, its files are `lifectl workspace <role>`; new roles are the chief of staff's.\n"
+	if m.Lights {
+		sched += "The home's bulbs and smart plugs are a data source: `lifectl lights` (blue, off, dim 40, scene ocean, schedule …) and `lifectl plugs` (on|off <name>, schedule …) read and set them, no card.\n"
+	}
 	if m.RunAs.User != "" {
 		sched += "You run as a separate user in a clone of the hub repo of your own (branch th-" + t.ID + "): commit there, then `bash ops/land.sh` puts it on main through the hub and prints how it ended; `make ship WHY=\"fixes ...\"` and `make mac WHY=\"fixes ...\"` build from main the same way, so land first. The main checkout, ops/secrets and the database are read-only to you.\n"
 	}

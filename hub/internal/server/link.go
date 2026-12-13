@@ -43,11 +43,13 @@ var linkClient = &http.Client{
 }
 
 // listLinks: GET /api/v1/links — every link, for its row on Sessions. No key
-// and no address is in it.
+// and no address is in it. `lights` marks the one that shares its bulbs and
+// plugs, so Configuration knows to show the Lights card.
 func (s *Server) listLinks(w http.ResponseWriter, r *http.Request) {
 	type link struct {
-		Name  string `json:"name"`
-		Title string `json:"title"`
+		Name   string `json:"name"`
+		Title  string `json:"title"`
+		Lights bool   `json:"lights,omitempty"`
 	}
 	out := []link{}
 	for name, l := range s.cfg.Links {
@@ -55,7 +57,7 @@ func (s *Server) listLinks(w http.ResponseWriter, r *http.Request) {
 		if t == "" {
 			t = name
 		}
-		out = append(out, link{name, t})
+		out = append(out, link{name, t, l.Lights})
 	}
 	slices.SortFunc(out, func(a, b link) int { return strings.Compare(a.Name, b.Name) })
 	writeJSON(w, 200, map[string]any{"links": out})

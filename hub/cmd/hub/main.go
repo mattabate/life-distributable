@@ -175,6 +175,7 @@ func main() {
 	}
 	thr.OwnerName = cfg.OwnerName
 	thr.Surfaces = cfg.Surfaces
+	_, _, thr.Lights = cfg.LightsLink()
 	// A session process from an earlier hub is closed before its next
 	// message, so that turn runs on this hub's environment (#266).
 	thr.Booted = time.Now()

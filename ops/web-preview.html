@@ -164,7 +164,16 @@
     '/prompts': [],
     // One link (a guest seat in another hub's chat): its row on Sessions,
     // and #/links/planner, its open card and both sides of the chat.
-    '/links': { links: [{ name: 'planner', title: 'Planner' }] },
+    // A second link shares its hub's bulbs and plugs: the Lights card on
+    // Configuration and #/lights.
+    '/links': { links: [{ name: 'home', title: 'Home', lights: true }, { name: 'planner', title: 'Planner' }] },
+    '/lights': { colors: ['red', 'blue', 'warm'], bulbs: [
+      { name: 'Lamp', room: 'Bedroom', online: true, on: true, dimming: 40, color: '#ff8800' },
+      { name: 'Ceiling', room: 'Living room', online: true, on: true, dimming: 80, scene: 'ocean' },
+      { name: 'Porch', online: false }] },
+    '/plugs': { plugs: [{ name: 'Heater', room: 'Living room', online: true, on: true }, { name: 'Fan', room: 'Bedroom', online: true, on: false }] },
+    '/lights/schedule': { schedules: [{ which: 'Bathroom', slots: [{ from: '00:00', to: '07:00', color: 'red', dimming: 40 }, { days: 'mon-fri', from: '09:00', to: '10:00', color: 'red', dimming: 100 }] }] },
+    '/plugs/schedule': { schedules: [{ which: 'Heater', slots: [{ from: '17:00', to: '23:00', power: 'on' }, { from: '23:00', to: '17:00', power: 'off' }] }] },
     '/links/planner/chat': {
       cards: [{ key: 'k1', title: 'Pick a venue', say: 'Two are free that weekend; the shortlist is in the chat.', day: '2026-12-04' },
         { key: 'k2', title: 'Send the guest count', close: 'done' },
@@ -324,7 +333,7 @@
   // missing here reads "Couldn't load sessions" for every chat.
   for (const f of ['ui.js', 'tip.js', 'windows.js', 'places.js', 'composer.js', 'mic.js', 'views/asks.js', 'views/threads.js',
                    'views/links.js', 'views/about.js', 'views/calgrid.js', 'views/calendar.js', 'views/spend.js', 'views/goals.js',
-                   'views/recs.js', 'views/sources.js', 'views/config.js', 'views/runs.js', 'app.js']) {
+                   'views/recs.js', 'views/sources.js', 'views/config.js', 'views/lights.js', 'views/runs.js', 'app.js']) {
     document.write(`<scr` + `ipt src="${WEB}/${f}"></scr` + `ipt>`);
   }
 </script>
