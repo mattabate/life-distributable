@@ -337,6 +337,12 @@ func TestLightsThroughALink(t *testing.T) {
 				return
 			}
 			w.Write([]byte(gotBody))
+		case "/api/v1/guest/plugs", "/api/v1/guest/plugs/schedule":
+			if r.Method == "GET" {
+				w.Write([]byte(`{"plugs":[{"name":"Heater","room":"Living room","online":true,"on":false}]}`))
+				return
+			}
+			w.Write([]byte(gotBody))
 		default:
 			w.WriteHeader(404)
 			w.Write([]byte(`{"error":"not found"}`))
@@ -379,6 +385,22 @@ func TestLightsThroughALink(t *testing.T) {
 	if w := s.do(t, "POST", "/api/v1/lights/schedule", map[string]any{"which": "Bathroom"}); w.Code != 200 || gotBody != `{"which":"Bathroom","slots":[]}` {
 		t.Fatal("remove a day:", w.Code, gotBody)
 	}
+	// The plugs ride the same link.
+	if w := s.do(t, "GET", "/api/v1/plugs", nil); w.Code != 200 || gotPath != "/api/v1/guest/plugs" || !strings.Contains(w.Body.String(), `"name":"Heater"`) {
+		t.Fatal("plugs:", w.Code, gotPath, w.Body.String())
+	}
+	if w := s.do(t, "POST", "/api/v1/plugs", map[string]any{"which": "Heater", "on": false, "mac": "x"}); w.Code != 200 || gotBody != `{"which":"Heater","on":false}` {
+		t.Fatal("switch a plug:", w.Code, gotBody)
+	}
+	if w := s.do(t, "GET", "/api/v1/plugs/schedule", nil); w.Code != 200 || gotPath != "/api/v1/guest/plugs/schedule" {
+		t.Fatal("plug days:", w.Code, gotPath)
+	}
+	if w := s.do(t, "POST", "/api/v1/plugs/schedule", map[string]any{"which": "Heater", "slots": []map[string]any{{"from": "17:00", "to": "23:00", "power": "on", "color": "red"}, {"days": "sat,sun", "from": "23:00", "to": "17:00", "power": "off"}}}); w.Code != 200 || gotBody != `{"which":"Heater","slots":[{"from":"17:00","to":"23:00","power":"on"},{"days":"sat,sun","from":"23:00","to":"17:00","power":"off"}]}` {
+		t.Fatal("plug day:", w.Code, gotBody)
+	}
+	if w := s.do(t, "POST", "/api/v1/plugs/schedule", map[string]any{"which": "Heater"}); w.Code != 200 || gotBody != `{"which":"Heater","slots":[]}` {
+		t.Fatal("remove a plug day:", w.Code, gotBody)
+	}
 	long := strings.Repeat("x", 101)
 	for _, bad := range []struct {
 		path string
@@ -389,6 +411,10 @@ func TestLightsThroughALink(t *testing.T) {
 		{"/api/v1/lights/schedule", map[string]any{"slots": []any{}}},
 		{"/api/v1/lights/schedule", map[string]any{"which": "Bathroom", "slots": []map[string]any{{"from": long, "to": "10:00"}}}},
 		{"/api/v1/lights/schedule", map[string]any{"which": "Bathroom", "slots": make([]map[string]any, 49)}},
+		{"/api/v1/plugs", map[string]any{"on": true}},
+		{"/api/v1/plugs", map[string]any{"which": "Heater"}},
+		{"/api/v1/plugs/schedule", map[string]any{"which": "Heater", "slots": []map[string]any{{"from": "17:00", "to": "23:00", "power": "dim"}}}},
+		{"/api/v1/plugs/schedule", map[string]any{"slots": []any{}}},
 	} {
 		gotPath = ""
 		if w := s.do(t, "POST", bad.path, bad.body); w.Code != 400 || gotPath != "" {
@@ -401,5 +427,8 @@ func TestLightsThroughALink(t *testing.T) {
 	json.Unmarshal(s.do(t, "POST", "/api/v1/threads", map[string]string{"prompt": "x"}).Body.Bytes(), &th)
 	if w := callAs(s, SessionToken(s.token, th.ID), "POST", "/api/v1/lights", map[string]string{"color": "blue"}); w.Code != 200 {
 		t.Fatal("from a session:", w.Code, w.Body.String())
+	}
+	if w := callAs(s, SessionToken(s.token, th.ID), "POST", "/api/v1/plugs", map[string]any{"which": "Heater", "on": true}); w.Code != 200 {
+		t.Fatal("a plug from a session:", w.Code, w.Body.String())
 	}
 }

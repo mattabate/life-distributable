@@ -221,11 +221,25 @@ function cfgSourcesHTML(groups) {
     `<div class="scell" style="--c:${esc(sec.color || '#64748B')}"><h4${i ? ' class="ghost" aria-hidden="true"' : ''}>${esc(sec.tag)}<span class="muted">${sec.cards.length}</span></h4>${cfgSourceCard(g, s)}</div>`).join('')).join('')}</div>`;
 }
 
+// The home's bulbs and plugs, another hub's through the link that says
+// "lights" (GET /links): one card above the sources, opening #/lights. None
+// = nothing drawn.
+function cfgLightsHTML(links) {
+  const l = ((links && links.links) || []).find(x => x.lights);
+  if (!l) return '';
+  const bulb = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg>';
+  return `<div class="sflow"><div class="scell" style="--c:#D97706"><h4>Home</h4><a class="scard" href="#/lights">
+    <span class="top"><span class="lt-tile" aria-hidden="true">${bulb}</span><span class="grow"><span class="nm">Lights</span>
+      <span class="small muted clamp1">Shared by ${esc(l.title || l.name)}</span></span></span>
+    <span class="bot"><span class="small muted">Bulbs and plugs</span></span>
+  </a></div></div>`;
+}
+
 async function drawConfig(view) {
-  const [q, m, goals, src, st, status] = await Promise.all([
+  const [q, m, goals, src, st, status, links] = await Promise.all([
     get('/spend/quota').catch(() => null), get('/spend/model').catch(() => null),
     get('/goals').catch(() => null), get('/sources').catch(() => null),
-    get('/settings').catch(() => null), get('/status').catch(() => null)]);
+    get('/settings').catch(() => null), get('/status').catch(() => null), get('/links').catch(() => null)]);
   const [personas, sessions] = await Promise.all([
     get('/personas').catch(() => null), get('/threads?persona=1').catch(() => [])]);
   // A Mac saying a line redraws soon, so "saying a card" goes when the line does.
@@ -241,6 +255,7 @@ async function drawConfig(view) {
       <section class="card"><h3><a href="#/goals">Goals</a></h3>${goals ? cfgGoalsHTML(goals) : failHTML('goals', 'pageRedraw()')}</section>
     </div>
     <h3>Data sources</h3>
+    ${cfgLightsHTML(links)}
     ${src ? cfgSourcesHTML(groups) : failHTML('sources', 'pageRedraw()')}
   </div>`);
 }

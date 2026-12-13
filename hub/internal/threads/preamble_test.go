@@ -55,7 +55,17 @@ func TestPreambleBudget(t *testing.T) {
 	if _, err := m.db.Exec(`CREATE TABLE IF NOT EXISTS goals (id TEXT, title TEXT, status TEXT)`); err != nil {
 		t.Fatal(err)
 	}
+	// The base is budgeted; an install's own lines (RunAs, a lights link)
+	// ride on top, each one short.
+	m.Lights = true
+	if p := m.systemPreamble(th); !strings.Contains(p, "`lifectl lights`") || !strings.Contains(p, "`lifectl plugs`") {
+		t.Error("a lights link but no lights line")
+	}
+	m.Lights = false
 	p := m.systemPreamble(th)
+	if strings.Contains(p, "lifectl plugs") {
+		t.Error("the lights line with no lights link")
+	}
 	t.Logf("preamble bytes: %d", len(p))
 	if len(p) > 12000 {
 		t.Fatalf("preamble is %d bytes, budget 12000 — tighten wording", len(p))

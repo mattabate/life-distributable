@@ -128,3 +128,92 @@ func (s *Server) postLightsSchedule(w http.ResponseWriter, r *http.Request) {
 	body, _ := json.Marshal(in)
 	s.lightsCall(w, "POST", "/lights/schedule", body)
 }
+
+// Smart plugs ride the same link: the other hub's door shares its plugs
+// beside its bulbs, with the same caps, so /api/v1/plugs goes where
+// /api/v1/lights goes.
+
+type plugsSet struct {
+	Which string `json:"which"`
+	On    bool   `json:"on"`
+}
+
+type plugsSlot struct {
+	Days  string `json:"days,omitempty"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Power string `json:"power"`
+}
+
+type plugsSchedule struct {
+	Which string      `json:"which"`
+	Slots []plugsSlot `json:"slots"`
+}
+
+// getPlugs: GET /api/v1/plugs — the other hub's plugs, as its door shows them.
+func (s *Server) getPlugs(w http.ResponseWriter, r *http.Request) {
+	s.lightsCall(w, "GET", "/plugs", nil)
+}
+
+// postPlugs: POST /api/v1/plugs {which, on} — switch one plug or a room's;
+// `which` is required, so no call switches every plug at once.
+func (s *Server) postPlugs(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Which string `json:"which"`
+		On    *bool  `json:"on"`
+	}
+	if !decode(w, r, &in, 4<<10) {
+		return
+	}
+	if in.Which == "" || in.On == nil {
+		jsonErr(w, 400, "which (a plug's name or a room) and on (true or false)")
+		return
+	}
+	if e := lightsWord("which", in.Which); e != "" {
+		jsonErr(w, 400, e)
+		return
+	}
+	body, _ := json.Marshal(plugsSet{Which: in.Which, On: *in.On})
+	s.lightsCall(w, "POST", "/plugs", body)
+}
+
+// getPlugsSchedule: GET /api/v1/plugs/schedule — the other hub's plug days.
+func (s *Server) getPlugsSchedule(w http.ResponseWriter, r *http.Request) {
+	s.lightsCall(w, "GET", "/plugs/schedule", nil)
+}
+
+// postPlugsSchedule: POST /api/v1/plugs/schedule {which, slots} — replace a
+// plug's or a room's day; each slot is on or off; `slots: []` removes it.
+func (s *Server) postPlugsSchedule(w http.ResponseWriter, r *http.Request) {
+	var in plugsSchedule
+	if !decode(w, r, &in, 32<<10) {
+		return
+	}
+	if in.Which == "" {
+		jsonErr(w, 400, "which: a plug's name or a room")
+		return
+	}
+	if len(in.Slots) > lightsSlotMax {
+		jsonErr(w, 400, "slots: at most "+strconv.Itoa(lightsSlotMax))
+		return
+	}
+	errs := []string{lightsWord("which", in.Which)}
+	for _, sl := range in.Slots {
+		if sl.From == "" || sl.To == "" || (sl.Power != "on" && sl.Power != "off") {
+			jsonErr(w, 400, "slots: each needs from, to and power (on or off)")
+			return
+		}
+		errs = append(errs, lightsWord("days", sl.Days), lightsWord("from", sl.From), lightsWord("to", sl.To))
+	}
+	for _, e := range errs {
+		if e != "" {
+			jsonErr(w, 400, e)
+			return
+		}
+	}
+	if in.Slots == nil {
+		in.Slots = []plugsSlot{}
+	}
+	body, _ := json.Marshal(in)
+	s.lightsCall(w, "POST", "/plugs/schedule", body)
+}

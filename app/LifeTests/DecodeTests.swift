@@ -73,6 +73,30 @@ final class DecodeTests: XCTestCase {
         XCTAssertEqual(l.links.first?.id, "planner")
     }
 
+    /// The lights link's flag, and the other hub's bulbs, plugs and days as
+    /// its guest door shapes them (shared/api.md, "Lights through a link").
+    func testLights() throws {
+        let l = try decode(LinkList.self, """
+        {"links":[{"name":"home","title":"Home","lights":true},{"name":"planner","title":"Planner"}]}
+        """)
+        XCTAssertEqual(l.links.first { $0.lights == true }?.name, "home")
+        let b = try decode(LightsList.self, """
+        {"bulbs":[{"name":"Lamp","room":"Bedroom","online":true,"on":true,"dimming":40,"color":"#ff8800"},{"name":"Porch","online":false}],"colors":["red","blue"]}
+        """)
+        XCTAssertEqual(b.bulbs?.map(\.name), ["Lamp", "Porch"])
+        XCTAssertEqual(b.bulbs?.first?.dimming, 40)
+        let p = try decode(PlugsList.self, #"{"plugs":[{"name":"Tree","room":"Living room","online":true,"on":false}]}"#)
+        XCTAssertEqual(p.plugs?.first?.on, false)
+        let d = try decode(LightDays.self, """
+        {"schedules":[{"which":"Tree","slots":[{"from":"17:00","to":"23:00","power":"on"}]},
+                      {"which":"Bathroom","slots":[{"days":"mon-fri","from":"09:00","to":"10:00","scene":"ocean","speed":150}]}]}
+        """)
+        XCTAssertEqual(d.schedules?.map(\.which), ["Tree", "Bathroom"])
+        XCTAssertEqual(d.schedules?.last?.slots.first?.speed, 150)
+        let r = try decode(LightResults.self, #"{"results":[{"name":"Lamp","ok":false,"error":"offline"}]}"#)
+        XCTAssertEqual(r.results?.first?.error, "offline")
+    }
+
     func testLinkChat() throws {
         let c = try decode(LinkChat.self, """
         {"messages":[{"id":4,"ts":"2026-11-29T14:00:00Z","from":"them","text":"The call is at 2."},

@@ -458,6 +458,21 @@ final class HubClient {
         let r: LinkList = try await request("GET", "/api/v1/links")
         return r.links
     }
+    /// The bulbs, plugs and their days of the hub the lights link reaches,
+    /// live each time (never cached: a switch changes them).
+    func lights() async throws -> LightsList { try await request("GET", "/api/v1/lights", cache: false) }
+    func plugs() async throws -> PlugsList { try await request("GET", "/api/v1/plugs", cache: false) }
+    func lightDays() async throws -> LightDays { try await request("GET", "/api/v1/lights/schedule", cache: false) }
+    func plugDays() async throws -> LightDays { try await request("GET", "/api/v1/plugs/schedule", cache: false) }
+    /// One set: `which` a bulb or a room, then off, a colour word or a dimming.
+    func setLights(_ which: String, off: Bool = false, color: String? = nil, dimming: Int? = nil) async throws -> LightResults {
+        struct Body: Encodable { let which: String; let off: Bool?; let color: String?; let dimming: Int? }
+        return try await request("POST", "/api/v1/lights", body: Body(which: which, off: off ? true : nil, color: color, dimming: dimming))
+    }
+    func setPlug(_ which: String, on: Bool) async throws -> LightResults {
+        struct Body: Encodable { let which: String; let on: Bool }
+        return try await request("POST", "/api/v1/plugs", body: Body(which: which, on: on))
+    }
     /// That hub's guest chat after message `after` (0 = from the start), and
     /// its cards whole each time. Unique per call, so not cached.
     func linkChat(_ name: String, after: Int = 0) async throws -> LinkChat {

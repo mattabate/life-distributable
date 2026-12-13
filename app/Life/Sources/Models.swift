@@ -1452,11 +1452,75 @@ struct HubLink: Codable, Identifiable, Hashable {
     var name: String
     /// The row's name, from hub.json.
     var title: String
+    /// This link shares its hub's bulbs and plugs (LightsView).
+    var lights: Bool?
     var id: String { name }
 }
 
 struct LinkList: Codable {
     var links: [HubLink]
+}
+
+// MARK: - Lights (GET /api/v1/lights, /plugs and their /schedule)
+//
+// Another hub's bulbs and plugs, through the link that says "lights"; every
+// field is that hub's, so anything but a name may be missing.
+struct LightBulb: Codable, Identifiable, Hashable {
+    var name: String
+    var room: String?
+    var online: Bool?
+    var on: Bool?
+    var dimming: Int?
+    var color: String?
+    var temp: Int?
+    var scene: String?
+    var id: String { name }
+}
+
+struct LightsList: Codable {
+    var bulbs: [LightBulb]?
+    /// The colour words a set takes.
+    var colors: [String]?
+}
+
+struct HomePlug: Codable, Identifiable, Hashable {
+    var name: String
+    var room: String?
+    var online: Bool?
+    var on: Bool?
+    var id: String { name }
+}
+
+struct PlugsList: Codable {
+    var plugs: [HomePlug]?
+}
+
+/// One slot of a day: a bulb's colour, scene or warmth, or a plug's power.
+struct LightSlot: Codable, Hashable {
+    var days: String?
+    var from: String
+    var to: String
+    var color: String?
+    var temp: Int?
+    var dimming: Int?
+    var scene: String?
+    var speed: Int?
+    var power: String?
+}
+
+struct LightDay: Codable, Hashable {
+    var which: String
+    var slots: [LightSlot]
+}
+
+struct LightDays: Codable {
+    var schedules: [LightDay]?
+}
+
+/// The answer to a set: one row per bulb or plug it touched.
+struct LightResults: Codable {
+    struct R: Codable, Hashable { var name: String; var ok: Bool; var error: String? }
+    var results: [R]?
 }
 
 /// The other hub's guest chat, passed through as it gave it.

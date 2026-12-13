@@ -768,8 +768,9 @@ over `drop_gen`; raising `drop_gen` revokes it. Owner-only, and 403 to any
 request that names a session. 404 when `drop_persona` is empty.
 
 ### GET /api/v1/links
-→ `{links: [{name, title}]}`, by name: one Sessions row each. No address or
-key is in it.
+→ `{links: [{name, title, lights?}]}`, by name: one Sessions row each.
+`lights: true` on the one that shares its bulbs and plugs (below), which
+puts the Lights card on Configuration. No address or key is in it.
 
 ### GET /api/v1/links/{name}/chat
 `?after=&limit=` (positive integers, passed on; nothing else is) → the other
@@ -816,7 +817,7 @@ limit. 400 for a bad key. Owner-only, the same 404/503/502 as the chat.
 
 Off unless one `links` entry in hub.json says `"lights": true` (at most one;
 config refuses a second). Another hub on the tailnet drives the home's bulbs
-and shares them through its guest door; these four routes go there with that
+and shares them through its guest door; the lights and plugs routes go there with that
 link's key, and this hub keeps no bulbs, schedules or watch of its own. A
 session may call them (`lifectl lights`): a colour is not the owner's words.
 Each body is rebuilt here from the fields named below, so nothing else is
@@ -850,3 +851,26 @@ speed?}]}]}`.
 hub's `POST /api/v1/guest/lights/schedule`: the whole day of a room or a bulb,
 `from`/`to` local `HH:MM`, `days` such as `mon-fri`; `slots: []` removes it.
 400 here for no `which`, more than 48 slots or a field over 100 characters.
+
+The same link carries the home's smart plugs, with the same rules and caps:
+
+### GET /api/v1/plugs
+→ the other hub's `GET /api/v1/guest/plugs`, such as `{plugs: [{name, room?,
+online, on}]}`.
+
+### POST /api/v1/plugs
+`{which, on}` → the other hub's `POST /api/v1/guest/plugs`, such as
+`{results: [{name, ok, error?}]}`. `which` is a plug's name or a room, never
+blank (no one call switches every plug); `on` is true or false. 400 here for
+a missing `which` or `on`, or a `which` over 100 characters.
+
+### GET /api/v1/plugs/schedule
+→ the other hub's `GET /api/v1/guest/plugs/schedule`, such as `{schedules:
+[{which, slots: [{days?, from, to, power}]}]}`.
+
+### POST /api/v1/plugs/schedule
+`{which, slots: [{days?, from, to, power}]}` → the other hub's
+`POST /api/v1/guest/plugs/schedule`: the whole day of a plug or a room,
+`power` `on` or `off`; `slots: []` removes it. 400 here for no `which`, more
+than 48 slots, a slot without `from`, `to` and an `on`/`off` power, or a
+field over 100 characters.
