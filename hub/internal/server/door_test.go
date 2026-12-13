@@ -285,6 +285,8 @@ func TestLinkAndDoorConfig(t *testing.T) {
 		{links: map[string]config.Link{"planner": {URL: "https://hub.tail1234.ts.net:8443/api", KeyFile: "k"}}, bad: "https://host:port"},
 		{links: map[string]config.Link{"planner": {URL: "https://hub.tail1234.ts.net:8443"}}, bad: "key_file"},
 		{links: map[string]config.Link{"Bad Name": {URL: "https://hub.tail1234.ts.net", KeyFile: "k"}}, bad: "not a name"},
+		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k"}}},
+		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true}}, bad: "one link only"},
 		{doors: map[string]config.Door{"sam": {Gen: 1, Since: "2026-11-30", Reaches: "cto"}}},
 		{doors: map[string]config.Door{"sam": {Gen: 0, Since: "2026-11-30", Reaches: "cto"}}, bad: "gen"},
 		{doors: map[string]config.Door{"sam": {Gen: 1, Since: "soon", Reaches: "cto"}}, bad: "since"},
@@ -302,5 +304,99 @@ func TestLinkAndDoorConfig(t *testing.T) {
 		case tc.bad != "" && (err == nil || !strings.Contains(err.Error(), tc.bad)):
 			t.Errorf("%v %v: want %q, got %v", tc.doors, tc.links, tc.bad, err)
 		}
+	}
+}
+
+// Lights through a link: off with no lights link, then each call goes to the
+// other hub's guest lights with the link's key, its body rebuilt from the
+// known fields, and a session may make it.
+func TestLightsThroughALink(t *testing.T) {
+	s := newTest(t)
+	s.cfg.SessionTokens = true
+	var gotAuth, gotPath, gotBody string
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotPath = r.Header.Get("Authorization"), r.URL.RequestURI()
+		b := new(bytes.Buffer)
+		b.ReadFrom(r.Body)
+		gotBody = b.String()
+		switch r.URL.Path {
+		case "/api/v1/guest/lights":
+			if r.Method == "GET" {
+				w.Write([]byte(`{"bulbs":[{"name":"Lamp","room":"Bedroom","online":true,"on":true}],"colors":["red","blue"]}`))
+				return
+			}
+			if strings.Contains(gotBody, "many") {
+				w.WriteHeader(429)
+				w.Write([]byte(`{"error":"120 an hour"}`))
+				return
+			}
+			w.Write([]byte(`{"results":[{"name":"Lamp","ok":true}]}`))
+		case "/api/v1/guest/lights/schedule":
+			if r.Method == "GET" {
+				w.Write([]byte(`{"schedules":[]}`))
+				return
+			}
+			w.Write([]byte(gotBody))
+		default:
+			w.WriteHeader(404)
+			w.Write([]byte(`{"error":"not found"}`))
+		}
+	}))
+	defer other.Close()
+	old := linkClient.Transport
+	linkClient.Transport = other.Client().Transport
+	defer func() { linkClient.Transport = old }()
+
+	s.cfg.Links = map[string]config.Link{"planner": {Title: "Planner", URL: other.URL, KeyFile: "ops/secrets/link-planner"}}
+	if w := s.do(t, "GET", "/api/v1/lights", nil); w.Code != 404 || gotPath != "" {
+		t.Fatal("no lights link:", w.Code, gotPath)
+	}
+	s.cfg.Links["home"] = config.Link{Title: "Home", URL: other.URL, KeyFile: "ops/secrets/link-home", Lights: true}
+	if w := s.do(t, "GET", "/api/v1/lights", nil); w.Code != 503 {
+		t.Fatal("no key file yet:", w.Code)
+	}
+	os.MkdirAll(filepath.Join(s.cfg.Root, "ops", "secrets"), 0o700)
+	os.WriteFile(filepath.Join(s.cfg.Root, "ops", "secrets", "link-home"), []byte("g1.home.abc\n"), 0o600)
+
+	if w := s.do(t, "GET", "/api/v1/lights", nil); w.Code != 200 || gotAuth != "Bearer g1.home.abc" || gotPath != "/api/v1/guest/lights" || !strings.Contains(w.Body.String(), `"name":"Lamp"`) {
+		t.Fatal("list:", w.Code, gotAuth, gotPath, w.Body.String())
+	}
+	if w := s.do(t, "POST", "/api/v1/lights", map[string]any{"which": "Bedroom", "color": "blue", "dimming": 40, "mac": "a8bb50aabbcc", "evil": 1}); w.Code != 200 || gotBody != `{"which":"Bedroom","color":"blue","dimming":40}` {
+		t.Fatal("set:", w.Code, gotBody)
+	}
+	if w := s.do(t, "POST", "/api/v1/lights", map[string]any{"which": "many"}); w.Code != 429 {
+		t.Fatal("their cap passes back:", w.Code)
+	}
+	if w := s.do(t, "GET", "/api/v1/lights/schedule", nil); w.Code != 200 || gotPath != "/api/v1/guest/lights/schedule" {
+		t.Fatal("schedules:", w.Code, gotPath)
+	}
+	if w := s.do(t, "POST", "/api/v1/lights/schedule", map[string]any{"which": "Bathroom", "slots": []map[string]any{{"days": "mon-fri", "from": "09:00", "to": "10:00", "color": "red", "dimming": 100, "power": 3}}}); w.Code != 200 || gotBody != `{"which":"Bathroom","slots":[{"days":"mon-fri","from":"09:00","to":"10:00","color":"red","dimming":100}]}` {
+		t.Fatal("schedule:", w.Code, gotBody)
+	}
+	if w := s.do(t, "POST", "/api/v1/lights/schedule", map[string]any{"which": "Bathroom"}); w.Code != 200 || gotBody != `{"which":"Bathroom","slots":[]}` {
+		t.Fatal("remove a day:", w.Code, gotBody)
+	}
+	long := strings.Repeat("x", 101)
+	for _, bad := range []struct {
+		path string
+		body map[string]any
+	}{
+		{"/api/v1/lights", map[string]any{"which": long}},
+		{"/api/v1/lights", map[string]any{"color": long}},
+		{"/api/v1/lights/schedule", map[string]any{"slots": []any{}}},
+		{"/api/v1/lights/schedule", map[string]any{"which": "Bathroom", "slots": []map[string]any{{"from": long, "to": "10:00"}}}},
+		{"/api/v1/lights/schedule", map[string]any{"which": "Bathroom", "slots": make([]map[string]any, 49)}},
+	} {
+		gotPath = ""
+		if w := s.do(t, "POST", bad.path, bad.body); w.Code != 400 || gotPath != "" {
+			t.Fatal("refused here first:", bad.path, w.Code, gotPath)
+		}
+	}
+
+	// A session may set them ("make the lights blue").
+	var th threads.Thread
+	json.Unmarshal(s.do(t, "POST", "/api/v1/threads", map[string]string{"prompt": "x"}).Body.Bytes(), &th)
+	if w := callAs(s, SessionToken(s.token, th.ID), "POST", "/api/v1/lights", map[string]string{"color": "blue"}); w.Code != 200 {
+		t.Fatal("from a session:", w.Code, w.Body.String())
 	}
 }

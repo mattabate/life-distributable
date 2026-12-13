@@ -1296,6 +1296,94 @@ func main() {
 		if len(cut) > 0 {
 			fmt.Fprintf(os.Stderr, "%d UNLINKED: %s. No other file names them, so a session starting at README.md never finds them. The role that owns the folder adds each a line in README.md.\n", len(cut), strings.Join(cut, ", "))
 		}
+	case "lights":
+		// Another hub's bulbs, through the link that says "lights": true
+		// (shared/api.md, Lights through a link); 404 when none does.
+		// lifectl lights                          the bulbs, live
+		// lifectl lights blue [which]             a colour word or #rrggbb
+		// lifectl lights on|off [which]
+		// lifectl lights dim <10-100> [which]
+		// lifectl lights temp <2200-6500> [which]
+		// lifectl lights schedule [<which> none | [days] HH:MM-HH:MM <colour|kelvin> [dimming]…]
+		// which: all (default), a bulb's name or a room.
+		if len(os.Args) == 2 {
+			c.call("GET", "/api/v1/lights", nil)
+			break
+		}
+		usage := "usage: lifectl lights [<colour>|on|off|dim N|temp K [which]] | schedule …"
+		verb, rest := strings.ToLower(os.Args[2]), os.Args[3:]
+		which := func(i int) string {
+			if len(rest) > i {
+				return strings.Join(rest[i:], " ")
+			}
+			return "all"
+		}
+		body := map[string]any{}
+		switch verb {
+		case "schedule":
+			// lifectl lights schedule Bathroom 00:00-07:00 red 40 mon-fri 09:00-10:00 red 100 07:00-00:00 warm 100
+			// Days before a slot limit it to them; the narrowest slot wins.
+			if len(rest) == 0 {
+				c.call("GET", "/api/v1/lights/schedule", nil)
+				return
+			}
+			susage := "usage: lifectl lights schedule [<room|name> (none | [days] HH:MM-HH:MM <colour|kelvin> [dimming]…)]"
+			if len(rest) < 2 {
+				die(susage)
+			}
+			slots := []map[string]any{}
+			days := ""
+			if !(len(rest) == 2 && strings.EqualFold(rest[1], "none")) {
+				for _, tok := range rest[1:] {
+					if from, to, ok := strings.Cut(tok, "-"); ok && strings.Contains(from, ":") {
+						slots = append(slots, map[string]any{"from": from, "to": to, "days": days})
+						days = ""
+						continue
+					}
+					if isDays(tok) {
+						days = tok
+						continue
+					}
+					if len(slots) == 0 {
+						die(susage)
+					}
+					sl := slots[len(slots)-1]
+					n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSuffix(tok, "%"), "K"))
+					switch {
+					case err != nil && sl["color"] == nil:
+						sl["color"] = tok
+					case err == nil && n >= 2200 && sl["temp"] == nil:
+						sl["temp"] = n
+					case err == nil && sl["dimming"] == nil:
+						sl["dimming"] = n
+					default:
+						die(susage)
+					}
+				}
+				if days != "" || len(slots) == 0 {
+					die(susage) // days name the slot after them
+				}
+			}
+			c.call("POST", "/api/v1/lights/schedule", map[string]any{"which": rest[0], "slots": slots})
+			return
+		case "on":
+			body["which"] = which(0)
+		case "off":
+			body["which"], body["off"] = which(0), true
+		case "dim", "temp":
+			if len(rest) < 1 {
+				die(usage)
+			}
+			n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSuffix(rest[0], "%"), "K"))
+			if err != nil {
+				die(usage)
+			}
+			key := map[string]string{"dim": "dimming", "temp": "temp"}[verb]
+			body["which"], body[key] = which(1), n
+		default:
+			body["which"], body["color"] = which(0), verb
+		}
+		c.call("POST", "/api/v1/lights", body)
 	case "spend":
 		days := "30"
 		if len(os.Args) > 2 {
@@ -1665,6 +1753,28 @@ func flagsAround(fs *flag.FlagSet, args []string) string {
 	return rest[0]
 }
 
+// isDays: a word that limits a lights schedule slot to some days (mon-fri,
+// sat,sun, weekdays), not a colour.
+func isDays(tok string) bool {
+	if map[string]bool{"weekdays": true, "weekday": true, "weekends": true, "weekend": true, "daily": true}[strings.ToLower(tok)] {
+		return true
+	}
+	parts := strings.FieldsFunc(strings.ToLower(tok), func(r rune) bool { return r == ',' || r == '-' })
+	if len(parts) == 0 {
+		return false
+	}
+	for _, part := range parts {
+		ok := false
+		for _, d := range []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"} {
+			ok = ok || len(part) >= 3 && strings.HasPrefix(d, part)
+		}
+		if !ok {
+			return false
+		}
+	}
+	return tok != ""
+}
+
 // titleArg is a positional title (`ask add "…"`, `cal add "…"`, `rec add "…"`).
 // Every one of these commands takes the title BEFORE its flags, and Go's flag
 // package stops parsing at the first non-flag word — so `lifectl ask add --kind
@@ -1812,7 +1922,9 @@ const usageText = `usage: lifectl <command> …   (reads ops/hub.json public_hos
 
 hub       api METHOD /api/v1/… [json|@file|-] · status · reload · jobs · run <job> · runs [job]
           push test · spend [days] · budget [clear] · feed <file>
-gate      propose --title t --detail d [--kind money|delete|contact|share|commit|other] [--gated]
+          lights [<colour>|on|off|dim N|temp K [which]] · lights schedule [<which> none | [days] HH:MM-HH:MM <colour> [dim]…]
+            (another hub's bulbs, through the link that says "lights": true)
+gate     propose --title t --detail d [--kind money|delete|contact|share|commit|other] [--gated]
             [--exec none|shell|claude --payload json] [--project p] [--thread id] [--say "…"]
           actions [state] · approve|deny|dismiss|reopen <id> [note…]
           relay <session-id> "text|@file" --now|--todo "title" [--why "…"] [--say "…"] [--thread id]

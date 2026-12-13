@@ -160,6 +160,10 @@ func (s *Server) routes() []route {
 		{"POST /api/v1/links/{name}/say", s.postLinkSay, false},
 		{"POST /api/v1/links/{name}/cards/close", s.postLinkClose, false},
 		{"POST /api/v1/links/{name}/cards/hide", s.postLinkHide, false},
+		{"GET /api/v1/lights", s.getLights, false},
+		{"POST /api/v1/lights", s.postLights, false},
+		{"GET /api/v1/lights/schedule", s.getLightsSchedule, false},
+		{"POST /api/v1/lights/schedule", s.postLightsSchedule, false},
 	}
 }
 

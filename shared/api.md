@@ -811,3 +811,38 @@ open for that hub's owner, who may share it again. Any shared card can be
 hidden, a decision too. Its answer passed through: 204 hidden (again: 204),
 409 the card changed or is gone (read the chat again, no error), 429 its daily
 limit. 400 for a bad key. Owner-only, the same 404/503/502 as the chat.
+
+## Lights through a link (opt-in)
+
+Off unless one `links` entry in hub.json says `"lights": true` (at most one;
+config refuses a second). Another hub on the tailnet drives the home's bulbs
+and shares them through its guest door; these four routes go there with that
+link's key, and this hub keeps no bulbs, schedules or watch of its own. A
+session may call them (`lifectl lights`): a colour is not the owner's words.
+Each body is rebuilt here from the fields named below, so nothing else is
+sent. 404 when no link carries the lights; otherwise the same 503/502 as the
+link's chat (no key yet; unreachable, not JSON, or the key refused), and the
+other hub's own answer and status passed through, its 400 and 429 included
+(the door keeps its own caps).
+
+### GET /api/v1/lights
+→ the other hub's `GET /api/v1/guest/lights`, such as `{bulbs: [{name,
+room?, online, on, dimming?, color?, temp?, scene?}], colors}`. `colors` are
+the colour words a set takes.
+
+### POST /api/v1/lights
+`{which?, off?, color?, temp?, dimming?}` → the other hub's
+`POST /api/v1/guest/lights`, such as `{results: [{name, ok, error?}]}`.
+`which` is `all` (the default), a bulb's name or a room; `off: true` wins;
+`color` a word or `#rrggbb`; `temp` kelvin; `dimming` a percent. The other
+hub checks the values. 400 here for a `which` or `color` over 100 characters.
+
+### GET /api/v1/lights/schedule
+→ the other hub's `GET /api/v1/guest/lights/schedule`, such as `{schedules:
+[{which, slots: [{days?, from, to, color?, temp?, dimming?}]}]}`.
+
+### POST /api/v1/lights/schedule
+`{which, slots: [{days?, from, to, color?, temp?, dimming?}]}` → the other
+hub's `POST /api/v1/guest/lights/schedule`: the whole day of a room or a bulb,
+`from`/`to` local `HH:MM`, `days` such as `mon-fri`; `slots: []` removes it.
+400 here for no `which`, more than 48 slots or a field over 100 characters.
