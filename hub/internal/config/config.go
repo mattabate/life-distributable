@@ -59,11 +59,14 @@ type Door struct {
 
 // Link: another hub's guest door. URL is that hub's https://host:port on the
 // tailnet; KeyFile holds the key its owner handed over (relative = under the
-// checkout, normally ops/secrets/link-<name>).
+// checkout, normally ops/secrets/link-<name>). Lights: that hub shares its
+// lights through its door, and this hub's /api/v1/lights goes there
+// (server/lights.go); at most one link says so.
 type Link struct {
 	Title   string `json:"title"`
 	URL     string `json:"url"`
 	KeyFile string `json:"key_file"`
+	Lights  bool   `json:"lights,omitempty"`
 }
 
 type Project struct {

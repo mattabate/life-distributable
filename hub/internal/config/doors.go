@@ -43,8 +43,15 @@ func (c *Config) checkDoors() []string {
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	lights := ""
 	for _, n := range names {
 		l := c.Links[n]
+		if l.Lights {
+			if lights != "" {
+				bad = append(bad, fmt.Sprintf("links.%s: lights is already links.%s's; one link only", n, lights))
+			}
+			lights = n
+		}
 		u, err := url.Parse(l.URL)
 		switch {
 		case !DoorName.MatchString(n):
@@ -58,6 +65,22 @@ func (c *Config) checkDoors() []string {
 		}
 	}
 	return bad
+}
+
+// LightsLink: the link that carries the lights, by name; ok false when none.
+// With two (config refuses that), the first by name.
+func (c *Config) LightsLink() (string, Link, bool) {
+	names := make([]string, 0, len(c.Links))
+	for n, l := range c.Links {
+		if l.Lights {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return "", Link{}, false
+	}
+	sort.Strings(names)
+	return names[0], c.Links[names[0]], true
 }
 
 // LinkKeyPath: where a link's key file is (relative = under the checkout).
