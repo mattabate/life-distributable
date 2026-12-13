@@ -831,18 +831,22 @@ room?, online, on, dimming?, color?, temp?, scene?}], colors}`. `colors` are
 the colour words a set takes.
 
 ### POST /api/v1/lights
-`{which?, off?, color?, temp?, dimming?}` → the other hub's
+`{which?, off?, color?, temp?, dimming?, scene?, speed?}` → the other hub's
 `POST /api/v1/guest/lights`, such as `{results: [{name, ok, error?}]}`.
 `which` is `all` (the default), a bulb's name or a room; `off: true` wins;
-`color` a word or `#rrggbb`; `temp` kelvin; `dimming` a percent. The other
-hub checks the values. 400 here for a `which` or `color` over 100 characters.
+`color` a word or `#rrggbb`; `temp` kelvin; `dimming` a percent; `scene` one
+of the bulbs' own scene words (`ocean`, `tv-time`), `speed` how fast it moves.
+The other hub checks the values. 400 here for a `which`, `color` or `scene`
+over 100 characters.
 
 ### GET /api/v1/lights/schedule
 → the other hub's `GET /api/v1/guest/lights/schedule`, such as `{schedules:
-[{which, slots: [{days?, from, to, color?, temp?, dimming?}]}]}`.
+[{which, slots: [{days?, from, to, color?, temp?, dimming?, scene?,
+speed?}]}]}`.
 
 ### POST /api/v1/lights/schedule
-`{which, slots: [{days?, from, to, color?, temp?, dimming?}]}` → the other
+`{which, slots: [{days?, from, to, color?, temp?, dimming?, scene?, speed?}]}`
+→ the other
 hub's `POST /api/v1/guest/lights/schedule`: the whole day of a room or a bulb,
 `from`/`to` local `HH:MM`, `days` such as `mon-fri`; `slots: []` removes it.
 400 here for no `which`, more than 48 slots or a field over 100 characters.
