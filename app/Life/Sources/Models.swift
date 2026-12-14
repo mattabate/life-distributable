@@ -343,6 +343,14 @@ struct Goal: Codable, Identifiable, Hashable {
     /// The group the owner files it under (`lifectl goal <id> set section`);
     /// nil or empty = ungrouped.
     var section: String?
+
+    /// The head's meta line: when a session last recorded a review, never the
+    /// cadence as a promise (no job reviews a goal on its cadence; reviews are
+    /// on demand). The console's goalReviewLine says the same.
+    var reviewLine: String {
+        guard let at = last_reviewed_at else { return "\(horizon) · no review yet" }
+        return "\(horizon) · last reviewed " + shortAgo(at)
+    }
 }
 
 /// `emblem` on a Goal (shared/api.md): `symbol` is one of health, money, agent,

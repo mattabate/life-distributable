@@ -904,8 +904,11 @@ struct ThreadDetail: View {
                         // conversation stays resumable); the desktop's is the
                         // head's pill. All of it is inside `status ==
                         // "running"`, so a stopped session shows none of it.
+                        // A turn with no call of its own but a helper still
+                        // running is waiting on it, not starting.
+                        let begun: Bool = (thread.turn_tools ?? 0) > 0 || thread.taskHelpers > 0
                         if thread.status == "running" {
-                            if (thread.turn_tools ?? 0) == 0, let s = startingSince {
+                            if !begun, let s = startingSince {
                                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                                     workingLine("starting · \(max(0, Int(ctx.date.timeIntervalSince(s)))) s" + hubActions.map { " · the hub is running: " + ($0.description ?? "action") }.joined(), stop: true)
                                 }

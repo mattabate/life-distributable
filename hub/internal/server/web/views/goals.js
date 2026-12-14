@@ -139,7 +139,14 @@ function goalHeadHTML(g) {
       <button class="sm" onclick="editGoal()">Edit</button>
     </div>
     <div class="prose statement">${g.statement ? md(g.statement) : '<span class="muted">No statement yet.</span>'}</div>
-    <div class="small muted meta">${esc(g.horizon)} · ${esc(g.cadence)} review</div>`;
+    <div class="small muted meta">${esc(goalReviewLine(g))}</div>`;
+}
+
+// When a session last recorded a review (a kind=review note), never the
+// cadence as a promise: no job reviews a goal on its cadence, reviews are on
+// demand. The phone's Goal.reviewLine says the same.
+function goalReviewLine(g) {
+  return `${g.horizon} · ${g.last_reviewed_at ? 'last reviewed ' + ago(g.last_reviewed_at) : 'no review yet'}`;
 }
 
 // The form is the head panel's own contents, not a second panel: the title

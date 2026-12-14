@@ -748,6 +748,12 @@ func TestTurnAtIsTheNewestToolCall(t *testing.T) {
 	if th.Status != "running" || th.TurnTools != 0 || th.TurnAt == nil {
 		t.Fatalf("before the first call: %+v", th)
 	}
+	// A helper's output moves the run's last output, never the turn's start.
+	start := *th.TurnAt
+	m.db.Exec(`UPDATE thread_runs SET last_output=? WHERE thread_id=?`, ts(time.Now().Add(time.Minute)), th.ID)
+	if th, _ = m.Get(th.ID); th.TurnAt == nil || !th.TurnAt.Equal(start) {
+		t.Fatalf("output moved the turn's start: %v, want %v", th.TurnAt, start)
+	}
 	time.Sleep(5 * time.Millisecond)
 	appendOut(t, out, `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"ls"}}]}}
 `)

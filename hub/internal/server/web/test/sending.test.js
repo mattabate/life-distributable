@@ -282,6 +282,12 @@ test('the working line counts the helpers the hub lists', () => {
   chatState.liveSince = 0; chatState.sendingSince = 0;
   paintWorking(true, { status: 'running', turn_tools: 9, turn_tasks: [{ type: 'local_agent', description: 'a' }, { type: 'local_agent', description: 'b' }] });
   assert.match(w.innerHTML, />9 steps · 2 subagents running<\/a><\/span>$/);
+  // No call of its own yet, a helper still running: waiting on it, never "starting".
+  chatState.liveSince = Date.parse(ago(300));
+  paintWorking(true, { status: 'running', title: 'Research', turn_tools: 0, turn_tasks: [{ type: 'local_agent', description: 'a' }] });
+  assert.match(w.innerHTML, /<span>Research is working · <a [^>]*>1 subagent running<\/a>/);
+  assert.doesNotMatch(w.innerHTML, /starting/);
+  chatState.liveSince = 0;
 });
 
 test('tickSince moves every clock on the page', () => {
