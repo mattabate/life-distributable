@@ -121,6 +121,10 @@ func (s *Server) appInstall(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, "lane must be ota, lan or mac")
 		return
 	}
+	if in.Lane != "mac" && !s.canSignApp() {
+		jsonErr(w, 409, "this checkout has no Apple team to sign the phone app with (DEVELOPMENT_TEAM in app/local.xcconfig); its builds are published from another Mac")
+		return
+	}
 	if _, err := exec.Command("tmux", "has-session", "-t", "=life-app-install").CombinedOutput(); err == nil {
 		jsonErr(w, 409, "an install is already running")
 		return
@@ -267,7 +271,11 @@ func (s *Server) OTACurrent() map[string]any {
 	if json.Unmarshal(b, &m) != nil {
 		return nil
 	}
-	if n := s.headBuild(); n > 0 {
+	// No team, no build here: this phone's app is built and published from
+	// another Mac's account (the owner's on a shared Mac), so offering `head`
+	// would have the app tap Update into an ops/ota.sh that stops on the
+	// missing team. Without it the app offers only the published build.
+	if n := s.headBuild(); n > 0 && s.canSignApp() {
 		m["head"] = n
 	}
 	if c, _ := m["commit"].(string); c != "" {
@@ -328,4 +336,28 @@ func (s *Server) headBuild() int {
 	}
 	s.headN, s.headAt = n, time.Now()
 	return n
+}
+
+// canSignApp: this checkout has an Apple team to sign a phone build with,
+// read the way ops/app-identity.sh reads it, in the checkout the scripts
+// run from: DEVELOPMENT_TEAM's last line in app/local.xcconfig, else in
+// app/Identity.xcconfig, used if not blank (a blank last line wins in Xcode too).
+func (s *Server) canSignApp() bool {
+	app := filepath.Join(s.cfg.Root, "app")
+	for _, f := range []string{"local.xcconfig", "Identity.xcconfig"} {
+		b, err := os.ReadFile(filepath.Join(app, f))
+		if err != nil {
+			continue
+		}
+		team := ""
+		for _, line := range strings.Split(string(b), "\n") {
+			if k, v, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == "DEVELOPMENT_TEAM" {
+				team = strings.TrimSpace(v)
+			}
+		}
+		if team != "" {
+			return true
+		}
+	}
+	return false
 }
