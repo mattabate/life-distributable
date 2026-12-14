@@ -107,7 +107,9 @@ never copied from anyone's. A role's own files live in `data/people/<key>/`
 The owner's setting (`GET/PATCH /api/v1/settings`, `lifectl settings`,
 applied without a restart): `model_cap` (the best
 model the ladder may start a session on; the ladder itself is
-`model_ladder`, fable, then opus, then sonnet). Goals are grouped by a
+`model_ladder`, fable, then opus, then sonnet; in `ops/hub.json` it may
+name families, `["opus", "sonnet"]`, with `model_strict` so nothing off it
+runs and `model_week_step_down` for a flat weekly mark). Goals are grouped by a
 `section` the owner names (`lifectl goal <id> set section "…"`).
 
 ## Giving back

@@ -101,12 +101,21 @@ type Config struct {
 	// Mac's own microphone. Empty = default.
 	MicInput string `json:"mic_input"`
 	// ModelLadder: models for sessions, best first; a run moves down a rung
-	// when the rung's plan bucket is full. Empty = spend.DefaultLadder.
+	// when the rung's plan bucket is full. Empty = spend.DefaultLadder. An
+	// entry may be a family word ("opus", "sonnet"): the newest id of that
+	// family this build knows (spend.ResolveLadder).
 	ModelLadder []string `json:"model_ladder"`
 	// ModelStepDown[i]: utilization % (shared 5h/7d or the rung's own bucket)
 	// at which rung i closes, so the ladder steps down BEFORE a limit is
 	// reached. Empty = spend.DefaultStepDown (85, 95).
 	ModelStepDown []float64 `json:"model_step_down"`
+	// ModelWeekStepDown[i]: a flat % at which a 7-day bucket closes rung i,
+	// in place of the weekly pace line ([50] = the top rung only until the
+	// week is half used). Empty = the pace line.
+	ModelWeekStepDown []float64 `json:"model_week_step_down"`
+	// ModelStrict: no session runs a model off ModelLadder's families, even
+	// one pinned at birth or named by model_policy; it starts at the top.
+	ModelStrict bool `json:"model_strict"`
 	// ModelPolicy: which wakes run on which rung, at what effort, with what
 	// caps, plus the daily budget (spend/policy.go). Missing pieces fall back
 	// to spend.DefaultPolicy(); nil = the default policy entirely.

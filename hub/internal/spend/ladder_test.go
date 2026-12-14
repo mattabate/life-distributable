@@ -390,6 +390,74 @@ func TestModelCap(t *testing.T) {
 	}
 }
 
+// An owner who allows only some families: the ladder named by family words
+// follows the build's newest ids, model_strict keeps every pick on it (a
+// session pinned to fable included), and a flat weekly mark replaces the
+// pace line while the 5-hour bucket keeps its own.
+func TestStrictLadderAndWeekStepDown(t *testing.T) {
+	if got := ResolveLadder([]string{"opus", " Sonnet ", "claude-sonnet-5", "gpt-9"}); strings.Join(got, ",") != "claude-opus-5-5,claude-sonnet-5-5,claude-sonnet-5-5,gpt-9" {
+		t.Fatalf("resolve: %v", got)
+	}
+	now := time.Now()
+	later := now.Add(time.Hour).Format(time.RFC3339)
+	week := now.Add(72 * time.Hour).Format(time.RFC3339)
+	ctx := context.Background()
+	mk := func(five, seven float64) *Picker {
+		p := pickerWith(`{"five_hour":{"utilization":` + jsonNum(five) + `,"resets_at":"` + later + `"},"seven_day":{"utilization":` + jsonNum(seven) + `,"resets_at":"` + week + `"}}`)
+		p = NewPicker(p.Q, []string{"opus", "sonnet"}, nil)
+		p.Strict, p.WeekStepDown = true, []float64{50}
+		return p
+	}
+	p := mk(10, 49)
+	for _, start := range []string{"", "claude-fable-5-1", "claude-fable-5", "claude-mythos-9", "claude-haiku-5-5"} {
+		if got := p.PickFrom(ctx, start); got != "claude-opus-5-5" {
+			t.Fatalf("strict, start %q: %s", start, got)
+		}
+		if got, _ := p.ExplainFrom(ctx, now, start); got != "claude-opus-5-5" {
+			t.Fatalf("strict explain, start %q: %s", start, got)
+		}
+	}
+	// An older or [1m] id, or a bare word, of a listed family walks the
+	// ladder from that family's rung, never as is.
+	for _, start := range []string{"claude-opus-4-7", "claude-opus-5-5[1m]", "opus"} {
+		if got := p.PickFrom(ctx, start); got != "claude-opus-5-5" {
+			t.Fatalf("strict, start %q: %s", start, got)
+		}
+		if got := mk(10, 50).PickFrom(ctx, start); got != "claude-sonnet-5-5" {
+			t.Fatalf("strict at 50, start %q: %s", start, got)
+		}
+	}
+	if got := p.PickFrom(ctx, "claude-sonnet-5"); got != "claude-sonnet-5-5" {
+		t.Fatalf("strict, retired sonnet: %s", got)
+	}
+	if got := mk(10, 50).PickFrom(ctx, "claude-fable-5-1"); got != "claude-sonnet-5-5" {
+		t.Fatalf("week at 50: %s", got)
+	}
+	// The weekly mark holds even where model_step_down leaves the rung at 100,
+	// and a family's own 7-day bucket counts.
+	q := pickerWith(`{"seven_day_opus":{"utilization":55,"resets_at":"` + week + `"}}`).Q
+	p3 := NewPicker(q, []string{"opus", "sonnet", "haiku"}, []float64{85})
+	p3.Strict, p3.WeekStepDown = true, []float64{50, 50}
+	if got := p3.PickFrom(ctx, ""); got != "claude-sonnet-5-5" {
+		t.Fatalf("opus 7d at 55: %s", got)
+	}
+	if err := p3.SetCap("sonnet"); err != nil || p3.Cap() != "claude-sonnet-5-5" {
+		t.Fatalf("a family word as the cap: %v %q", err, p3.Cap())
+	}
+	if got := mk(60, 10).PickFrom(ctx, ""); got != "claude-opus-5-5" {
+		t.Fatalf("the 5-hour bucket used the weekly mark: %s", got)
+	}
+	if got := mk(85, 10).PickFrom(ctx, ""); got != "claude-sonnet-5-5" {
+		t.Fatalf("5-hour at 85: %s", got)
+	}
+	// Not strict: an explicit id still means what it says.
+	p = mk(10, 10)
+	p.Strict = false
+	if got := p.PickFrom(ctx, "claude-fable-5-1"); got != "claude-fable-5-1" {
+		t.Fatalf("not strict: %s", got)
+	}
+}
+
 // The fable day cap reads the rung to fall to off the ladder, and clamps a
 // policy's starting rung to it.
 func TestBelowAndNotAbove(t *testing.T) {
