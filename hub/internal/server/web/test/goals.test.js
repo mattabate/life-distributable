@@ -93,3 +93,16 @@ test('goal page: a live redraw mid-edit keeps the typed words', async () => {
   await pageRedraw();
   assert.equal(attr('g-title', 'value'), 'Half typed');
 });
+
+// The head says when a session last reviewed the goal, never its cadence as a
+// promise: no job reviews a goal on its cadence (#345).
+test('goal page: the head says no review yet, then when one was recorded', async () => {
+  await closeGoalForm(); // the test above leaves the form open
+  await views.goals.draw(view, ['make-widgets']);
+  assert.ok(page.includes('year · no review yet'), 'a fresh goal');
+  assert.ok(!page.includes('weekly review'), 'the cadence is not a promise');
+  goal.last_reviewed_at = new Date(Date.now() - 3 * 86400e3).toISOString();
+  await views.goals.draw(view, ['make-widgets']);
+  assert.ok(page.includes('year · last reviewed 3d ago'), 'a reviewed goal');
+  delete goal.last_reviewed_at;
+});

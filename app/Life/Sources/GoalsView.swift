@@ -215,7 +215,7 @@ struct GoalDetail: View {
                     }
                     if goal.statement.isEmpty { Text("No statement yet.").foregroundStyle(.secondary) }
                     else { Text(md(goal.statement)).font(.callout) }
-                    Text("\(goal.horizon) · \(goal.cadence) review").font(.caption).foregroundStyle(.secondary)
+                    Text(goal.reviewLine).font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
                 Toggle("Active", isOn: active)
@@ -355,7 +355,7 @@ struct GoalDetail: View {
                 else { StyledText(text: goal.statement, style: prose) }
             }
             .padding(.top, 10)
-            Text("\(goal.horizon) · \(goal.cadence) review").font(.system(size: 12.5)).foregroundStyle(Web.muted)
+            Text(goal.reviewLine).font(.system(size: 12.5)).foregroundStyle(Web.muted)
                 .padding(.top, 10)
         }
     }

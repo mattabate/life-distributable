@@ -1322,14 +1322,19 @@ const costCol = `t.cost_usd + COALESCE((SELECT SUM(r.live_cost_usd) FROM thread_
 // the count standing still. CASE keeps the sub-selects off every session
 // that is not running. The count and clock read busy runs only: a run closed
 // at idle but alive on a background task still has finished_at NULL, and its
-// last turn's calls would be added to the new turn's. scan() reads them in
-// this order.
+// last turn's calls would be added to the new turn's. Before the first call
+// the clock is the turn's start (its first event, else the boundary that
+// opened it), never the run's last output: a helper's output kept moving
+// that, so a turn waiting on its subagent counted from about now on every
+// read. scan() reads them in this order.
 const turnCols = `CASE WHEN t.status='running' THEN (SELECT COUNT(*) FROM thread_runs r JOIN thread_events e ON e.thread_id=r.thread_id
 		AND e.run_id=(CASE WHEN r.turns<=1 THEN r.id ELSE r.id||'-t'||r.turns END)
 		WHERE r.thread_id=t.id AND r.finished_at IS NULL AND r.busy=1 AND e.kind='tool_use') ELSE 0 END,
 	CASE WHEN t.status='running' THEN (SELECT COALESCE(SUM(r.live_cost_usd),0) FROM thread_runs r WHERE r.thread_id=t.id AND r.finished_at IS NULL) ELSE 0 END,
 	CASE WHEN t.status='running' THEN (SELECT MAX(COALESCE((SELECT MAX(e.ts) FROM thread_events e WHERE e.thread_id=r.thread_id
-		AND e.run_id=(CASE WHEN r.turns<=1 THEN r.id ELSE r.id||'-t'||r.turns END) AND e.kind='tool_use'), r.last_output))
+		AND e.run_id=(CASE WHEN r.turns<=1 THEN r.id ELSE r.id||'-t'||r.turns END) AND e.kind='tool_use'),
+		(SELECT MIN(e.ts) FROM thread_events e WHERE e.thread_id=r.thread_id AND e.run_id=(CASE WHEN r.turns<=1 THEN r.id ELSE r.id||'-t'||r.turns END)),
+		NULLIF(r.last_boundary,''), r.last_output))
 		FROM thread_runs r WHERE r.thread_id=t.id AND r.finished_at IS NULL AND r.busy=1) END,
 	(SELECT r.bg_list FROM thread_runs r WHERE r.thread_id=t.id AND r.finished_at IS NULL AND r.bg_tasks>0 ORDER BY r.rowid DESC LIMIT 1)`
 
