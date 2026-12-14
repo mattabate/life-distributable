@@ -828,7 +828,9 @@ other hub's own answer and status passed through, its 400 and 429 included
 
 ### GET /api/v1/lights
 → the other hub's `GET /api/v1/guest/lights`, such as `{bulbs: [{name,
-room?, online, on, dimming?, color?, temp?, scene?}], colors}`. `colors` are
+room?, online, on, dimming?, color?, temp?, scene?, scene_name?}], colors}`.
+A bulb's `scene` is its scene id (a number) and `scene_name` that scene's
+word; a field may be missing, and the other hub may add more. `colors` are
 the colour words a set takes.
 
 ### POST /api/v1/lights

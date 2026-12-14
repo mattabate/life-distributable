@@ -1464,7 +1464,8 @@ struct LinkList: Codable {
 // MARK: - Lights (GET /api/v1/lights, /plugs and their /schedule)
 //
 // Another hub's bulbs and plugs, through the link that says "lights"; every
-// field is that hub's, so anything but a name may be missing.
+// field is that hub's, so anything but a name may be missing, and a field of
+// a shape this build does not know is dropped, never the whole page.
 struct LightBulb: Codable, Identifiable, Hashable {
     var name: String
     var room: String?
@@ -1473,8 +1474,28 @@ struct LightBulb: Codable, Identifiable, Hashable {
     var dimming: Int?
     var color: String?
     var temp: Int?
-    var scene: String?
+    /// The bulb's scene id when it is in one; `scene_name` is its word.
+    var scene: Int?
+    var scene_name: String?
     var id: String { name }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        room = c.soft(.room)
+        online = c.soft(.online)
+        on = c.soft(.on)
+        dimming = c.soft(.dimming)
+        color = c.soft(.color)
+        temp = c.soft(.temp)
+        scene = c.soft(.scene)
+        scene_name = c.soft(.scene_name)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// The value if it is there and of the type asked; nil otherwise.
+    func soft<T: Decodable>(_ key: Key) -> T? { (try? decodeIfPresent(T.self, forKey: key)) ?? nil }
 }
 
 struct LightsList: Codable {
@@ -1489,6 +1510,14 @@ struct HomePlug: Codable, Identifiable, Hashable {
     var online: Bool?
     var on: Bool?
     var id: String { name }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        room = c.soft(.room)
+        online = c.soft(.online)
+        on = c.soft(.on)
+    }
 }
 
 struct PlugsList: Codable {
@@ -1506,6 +1535,19 @@ struct LightSlot: Codable, Hashable {
     var scene: String?
     var speed: Int?
     var power: String?
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        from = try c.decode(String.self, forKey: .from)
+        to = try c.decode(String.self, forKey: .to)
+        days = c.soft(.days)
+        color = c.soft(.color)
+        temp = c.soft(.temp)
+        dimming = c.soft(.dimming)
+        scene = c.soft(.scene)
+        speed = c.soft(.speed)
+        power = c.soft(.power)
+    }
 }
 
 struct LightDay: Codable, Hashable {

@@ -85,13 +85,22 @@ final class DecodeTests: XCTestCase {
         """)
         XCTAssertEqual(b.bulbs?.map(\.name), ["Lamp", "Porch"])
         XCTAssertEqual(b.bulbs?.first?.dimming, 40)
-        let p = try decode(PlugsList.self, #"{"plugs":[{"name":"Tree","room":"Living room","online":true,"on":false}]}"#)
+        // As the other hub really sends one: a scene id and its word, fields
+        // the app does not use, and a field of an odd shape dropped alone.
+        let s = try decode(LightsList.self, """
+        {"bulbs":[{"mac":"a8bb50000001","addr":"10.0.0.9","name":"Desk","online":true,"on":true,"dimming":60,"scene":11,"scene_name":"warm white","seen":"2026-12-13T20:51:00Z","temp":"warm"}]}
+        """)
+        XCTAssertEqual(s.bulbs?.first?.scene, 11)
+        XCTAssertEqual(s.bulbs?.first?.scene_name, "warm white")
+        XCTAssertNil(s.bulbs?.first?.temp)
+        XCTAssertEqual(s.bulbs?.first?.dimming, 60)
+        let p = try decode(PlugsList.self, #"{"plugs":[{"name":"Heater","room":"Living room","online":true,"on":false}]}"#)
         XCTAssertEqual(p.plugs?.first?.on, false)
         let d = try decode(LightDays.self, """
-        {"schedules":[{"which":"Tree","slots":[{"from":"17:00","to":"23:00","power":"on"}]},
+        {"schedules":[{"which":"Heater","slots":[{"from":"17:00","to":"23:00","power":"on"}]},
                       {"which":"Bathroom","slots":[{"days":"mon-fri","from":"09:00","to":"10:00","scene":"ocean","speed":150}]}]}
         """)
-        XCTAssertEqual(d.schedules?.map(\.which), ["Tree", "Bathroom"])
+        XCTAssertEqual(d.schedules?.map(\.which), ["Heater", "Bathroom"])
         XCTAssertEqual(d.schedules?.last?.slots.first?.speed, 150)
         let r = try decode(LightResults.self, #"{"results":[{"name":"Lamp","ok":false,"error":"offline"}]}"#)
         XCTAssertEqual(r.results?.first?.error, "offline")
