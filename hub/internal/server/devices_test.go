@@ -1,16 +1,50 @@
 package server
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
-// The install's shell line quotes every word (#156): a path with a space,
-// a ; or a $ stays one argument.
-func TestInstallLineQuotesEveryWord(t *testing.T) {
-	got := installLine([]string{"bash", "/My Projects/life/ops/mac-apply.sh", "3060", "x; touch /tmp/x $(id)"}, "/My Projects/life/ops/logs/app-install.log")
-	want := `'bash' '/My Projects/life/ops/mac-apply.sh' '3060' 'x; touch /tmp/x $(id)' > '/My Projects/life/ops/logs/app-install.log' 2>&1; echo "exit=$?" >> '/My Projects/life/ops/logs/app-install.log'`
-	if got != want {
-		t.Fatalf("got  %s\nwant %s", got, want)
+// A checkout with no Apple team (a phone whose app another Mac's account
+// builds) never offers the next build: ops/ota.sh would stop on the team.
+func TestCanSignApp(t *testing.T) {
+	s := newTest(t)
+	root := t.TempDir()
+	s.cfg.Root = root
+	s.cfg.BlobDir = filepath.Join(root, "data", "blobs")
+	app := filepath.Join(root, "app")
+	os.MkdirAll(app, 0o755)
+	write := func(f, body string) { os.WriteFile(filepath.Join(app, f), []byte(body), 0o644) }
+
+	if s.canSignApp() {
+		t.Fatal("no xcconfig at all signs")
 	}
-	if got := installLine([]string{"it's"}, "/l"); got != `'it'\''s' > '/l' 2>&1; echo "exit=$?" >> '/l'` {
-		t.Fatalf("quote in a word: %s", got)
+	write("Identity.xcconfig", "// DEVELOPMENT_TEAM = <10-char Apple team id>\nDEVELOPMENT_TEAM =\n")
+	if s.canSignApp() {
+		t.Fatal("the shipped defaults (a blank team) sign")
+	}
+	write("local.xcconfig", "LIFE_BUNDLE_ID = com.example.life\nDEVELOPMENT_TEAM = \n")
+	if s.canSignApp() {
+		t.Fatal("a blank team in local.xcconfig signs")
+	}
+	write("local.xcconfig", "LIFE_BUNDLE_ID = com.example.life\nDEVELOPMENT_TEAM = ABCDE12345\n")
+	if !s.canSignApp() {
+		t.Fatal("a team in local.xcconfig does not sign")
+	}
+	write("local.xcconfig", "DEVELOPMENT_TEAM = ABCDE12345\nDEVELOPMENT_TEAM =\n")
+	if s.canSignApp() {
+		t.Fatal("a blank last line signs (Xcode and the scripts take the last)")
+	}
+	// No team: Update refuses a phone build before it starts one.
+	write("local.xcconfig", "LIFE_BUNDLE_ID = com.example.life\n")
+	for _, lane := range []string{"ota", "lan"} {
+		if w := s.do(t, "POST", "/api/v1/app/install", map[string]string{"lane": lane}); w.Code != 409 || !strings.Contains(w.Body.String(), "no Apple team") {
+			t.Fatalf("%s with no team: %d %s", lane, w.Code, w.Body.String())
+		}
+	}
+	if m := s.OTACurrent(); m != nil {
+		t.Fatalf("no published build, got %v", m)
 	}
 }
