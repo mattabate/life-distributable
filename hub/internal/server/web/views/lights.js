@@ -16,7 +16,7 @@ function lightsBulbLine(b) {
   if (b.online === false) return [b.room, 'offline'].filter(Boolean).join(' · ');
   const bits = [b.room];
   if (b.on) {
-    bits.push(b.scene || b.color || (b.temp ? b.temp + 'K' : ''));
+    bits.push(b.scene_name || (b.scene ? 'scene ' + b.scene : '') || b.color || (b.temp ? b.temp + 'K' : ''));
     if (b.dimming != null) bits.push(b.dimming + '%');
   } else bits.push('off');
   return bits.filter(Boolean).join(' · ');

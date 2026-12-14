@@ -129,7 +129,7 @@ struct LightsView: View {
         var bits: [String] = []
         if let r = b.room { bits.append(r) }
         if b.on == true {
-            if let s = b.scene { bits.append(s) } else if let c = b.color { bits.append(c) } else if let t = b.temp { bits.append("\(t)K") }
+            if let s = b.scene_name ?? b.scene.map({ "scene \($0)" }) { bits.append(s) } else if let c = b.color { bits.append(c) } else if let t = b.temp { bits.append("\(t)K") }
             if let d = b.dimming { bits.append("\(d)%") }
         } else {
             bits.append("off")
