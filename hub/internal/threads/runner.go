@@ -1149,6 +1149,9 @@ func (m *Manager) launch(t Thread) error {
 	if m.AutoCompactWindow > 0 {
 		cmd += " CLAUDE_CODE_AUTO_COMPACT_WINDOW=" + strconv.Itoa(m.AutoCompactWindow)
 	}
+	if m.PinSubagents && model != "" {
+		cmd += " CLAUDE_CODE_SUBAGENT_MODEL=" + shellQuote(model)
+	}
 	cmd += " " + shellQuote(claudeBin)
 	for _, a := range args {
 		cmd += " " + shellQuote(a)

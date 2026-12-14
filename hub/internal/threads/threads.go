@@ -428,6 +428,10 @@ type Manager struct {
 	// tokens instead of letting it grow to the model's full window. See the
 	// config field for the measurement that motivated it. 0 = CLI default.
 	AutoCompactWindow int
+	// PinSubagents (config model_strict): a session's subagents run on the
+	// session's own model (CLAUDE_CODE_SUBAGENT_MODEL), so an Agent call
+	// naming a model off the ladder cannot reach it.
+	PinSubagents bool
 	// SessionToken: the token a session process calls the hub with
 	// (LIFE_SESSION_TOKEN). Nil = off, it uses the hub token.
 	SessionToken func(threadID string) string

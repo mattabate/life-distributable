@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -118,12 +119,46 @@ type Picker struct {
 	// limit: the owner's model cap (config model_cap, SetCap): no pick starts
 	// above it. "" or a model off the ladder = the top rung.
 	limit string
+
+	// Strict (config model_strict): every pick lands on the ladder. A start
+	// whose family the ladder lacks (a session pinned to a model the owner
+	// took off, a policy rung naming one) starts at the top instead of
+	// running as is.
+	Strict bool
+	// WeekStepDown[i] (config model_week_step_down): a flat utilization % at
+	// which a 7-day bucket closes rung i, in place of the weekly pace line.
+	// Missing or 0 = the pace line. The 5-hour buckets keep StepDown.
+	WeekStepDown []float64
+}
+
+// ResolveLadder: a ladder as hub.json gives it, each entry a model id or a
+// family word ("opus"), the word becoming the newest id of that family this
+// build knows (DefaultLadder's, else HelperModel's), so an owner who names
+// families moves to each new model with the update. A retired id becomes
+// its successor; an unknown word is kept as written.
+func ResolveLadder(ladder []string) []string {
+	out := make([]string, 0, len(ladder))
+	for _, m := range ladder {
+		m = strings.TrimSpace(m)
+		if !strings.HasPrefix(m, "claude-") {
+			for _, id := range append(slices.Clone(DefaultLadder), HelperModel) {
+				if Family(id) == strings.ToLower(m) {
+					m = id
+					break
+				}
+			}
+		}
+		out = append(out, Current(m))
+	}
+	return out
 }
 
 // SetCap makes model the best rung any pick may start on ("" = the top).
 // A model the ladder does not list is refused.
 func (p *Picker) SetCap(model string) error {
-	model = Current(model)
+	if model != "" {
+		model = ResolveLadder([]string{model})[0]
+	}
 	if model != "" && p.rung(model) < 0 {
 		return fmt.Errorf("model cap %q is not on the ladder (%s)", model, strings.Join(p.Ladder, ", "))
 	}
@@ -172,6 +207,8 @@ func (p *Picker) usages() []Usage {
 func NewPicker(q *QuotaFetcher, ladder []string, stepDown []float64) *Picker {
 	if len(ladder) == 0 {
 		ladder = DefaultLadder
+	} else {
+		ladder = ResolveLadder(ladder)
 	}
 	if len(stepDown) == 0 {
 		stepDown = DefaultStepDown
@@ -292,7 +329,13 @@ func (p *Picker) PickFrom(ctx context.Context, start string) string {
 		}
 	}
 	if from < 0 {
-		if fi := p.familyRung(start); fi >= 0 && fi < p.CapIndex() {
+		fi := p.familyRung(start)
+		if p.Strict {
+			// Off the ladder never runs as is: an older or [1m] id of a
+			// listed family walks from that family's rung, any other from the top.
+			return p.pickFrom(ctx, time.Now(), max(fi, 0))
+		}
+		if fi >= 0 && fi < p.CapIndex() {
 			return p.pickFrom(ctx, time.Now(), fi) // above the cap (#335)
 		}
 		return start
@@ -333,7 +376,9 @@ func (p *Picker) ExplainFrom(ctx context.Context, now time.Time, start string) (
 			}
 		}
 		if from < 0 {
-			if from = p.familyRung(start); from < 0 || from >= p.CapIndex() {
+			if from = p.familyRung(start); p.Strict {
+				from = max(from, 0) // strict: as PickFrom
+			} else if from < 0 || from >= p.CapIndex() {
 				return start, "" // not on the ladder: an explicit id means what it says
 			}
 		}
@@ -489,6 +534,9 @@ const (
 // windowThreshold: the utilization at which window w closes rung i.
 func (p *Picker) windowThreshold(w Window, i int, us []Usage, now time.Time) float64 {
 	th := p.threshold(i)
+	if i < len(p.Ladder)-1 && i < len(p.WeekStepDown) && p.WeekStepDown[i] > 0 && strings.HasPrefix(w.Key, sevenDayKey) {
+		return p.WeekStepDown[i] // a flat weekly mark (the bottom rung never closes)
+	}
 	if th >= rampCeiling || w.ResetsAt.IsZero() || !strings.HasPrefix(w.Key, sevenDayKey) {
 		return th
 	}

@@ -76,6 +76,7 @@ func main() {
 	// only ever steps down from there.
 	quota := spend.NewQuotaFetcher()
 	picker := spend.NewPicker(quota, cfg.ModelLadder, cfg.ModelStepDown)
+	picker.Strict, picker.WeekStepDown = cfg.ModelStrict, cfg.ModelWeekStepDown
 	// The owner's cap (model_cap): fable stays on the ladder, nothing starts
 	// above the best model they allow.
 	if err := picker.SetCap(cfg.ModelCap); err != nil {
@@ -188,6 +189,7 @@ func main() {
 	thr.IntakePath = ob.IntakePath
 	thr.SavePaste = ob.PutIntakeText
 	thr.AutoCompactWindow = cfg.AutoCompactWindow
+	thr.PinSubagents = cfg.ModelStrict
 	if cfg.SessionTokens {
 		// Each session and job calls the hub with a token of its own, never
 		// hub.token (server/sessiontoken.go).
