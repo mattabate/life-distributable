@@ -56,9 +56,10 @@ func TestStepsCloseOneByOne(t *testing.T) {
 	if a, _ := th.GetAsk(got.AskID); a.Active() {
 		t.Fatal("the card closes with the item")
 	}
-	// The step's undo reopens the item, the other step keeps its mark.
+	// The step's undo reopens the item, the card it was (it is due), and the
+	// other step keeps its mark.
 	got, _ = c.CloseStep(it.ID, 2, "open", "owner")
-	if got.State != "scheduled" || got.Steps[0].State != "done" || got.Steps[1].State != "open" {
+	if got.State != "fired" || got.Steps[0].State != "done" || got.Steps[1].State != "open" {
 		t.Fatalf("step reopen: %+v", got)
 	}
 	// The whole item skipped: the open step is skipped, the done one stays.

@@ -2045,7 +2045,19 @@ func (c *Calendar) resolveLocked(it Item, state, by, note string, quiet bool) {
 		}
 		// The row forgets the close; cal_events keeps it (the done/dismissed
 		// move is already on the trail) and appends the reopen.
-		c.setItem(id, by, note, `UPDATE items SET state='scheduled', updated_at=?, fired_at=NULL, ask_id=NULL, nag_count=0, last_nag_at=NULL, resolved_at=NULL, resolved_by=NULL, resolution='' WHERE id=?`, ts(now), id)
+		if c.reopensOpen(it, now) {
+			// A step that had fired and is still due comes back as the card
+			// the owner just closed: open at once, same fired_at and session,
+			// never fired again, so no second voice line and no second repeat
+			// row (a step dismissed by accident and brought back came back at
+			// the next Tick as a fresh card, read aloud again). Its nags keep
+			// their count and count their interval from the reopen: from
+			// fired_at, a step fired hours ago was nagged (pushed and spoken)
+			// at the next Tick.
+			c.setItem(id, by, note, `UPDATE items SET state='open', updated_at=?, ask_id=NULL, last_nag_at=?, resolved_at=NULL, resolved_by=NULL, resolution='' WHERE id=?`, ts(now), ts(now), id)
+		} else {
+			c.setItem(id, by, note, `UPDATE items SET state='scheduled', updated_at=?, fired_at=NULL, ask_id=NULL, nag_count=0, last_nag_at=NULL, resolved_at=NULL, resolved_by=NULL, resolution='' WHERE id=?`, ts(now), id)
+		}
 		c.reopenSteps(id, by, now)
 		// A reopened agent or waiting item gets a fresh wake (its old one was
 		// delivered or cancelled).
@@ -2163,6 +2175,19 @@ func (c *Calendar) fireAt(it Item) time.Time {
 // by an hour.
 func (c *Calendar) missAt(it Item) time.Time {
 	return c.fireAt(it).AddDate(0, 0, 1)
+}
+
+// reopensOpen: a reopened item goes straight back to open, not to scheduled,
+// when it is a step of the owner's (owner, homework, note) that fired and
+// whose moment has not moved past now. One not yet due, or never fired, waits
+// for Tick.
+func (c *Calendar) reopensOpen(it Item, now time.Time) bool {
+	switch it.Kind {
+	case "owner", "homework", "note":
+	default:
+		return false
+	}
+	return it.FiredAt != nil && it.Day != "" && !c.fireAt(it).After(now)
 }
 
 // missedNow: a DAILY on-the-day step of a past day whose 24 hours are up.

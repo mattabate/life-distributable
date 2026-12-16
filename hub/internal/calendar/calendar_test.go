@@ -394,8 +394,8 @@ func TestOwnerStepClosesWithWords(t *testing.T) {
 	if h := c.header(it.ID, "done"); !strings.Contains(h, "marked DONE") || !strings.Contains(h, `"Warehouse store run"`) {
 		t.Fatalf("header: %q", h)
 	}
-	// Undo needs no words, and the monthly successor is still one.
-	if re, err := c.Resolve(it.ID, "scheduled", "owner", ""); err != nil || re.State != "scheduled" || re.AskID != "" {
+	// Undo needs no words: the step is due, so it is the same card again.
+	if re, err := c.Resolve(it.ID, "scheduled", "owner", ""); err != nil || re.State != "fired" || re.AskID != it.ID {
 		t.Fatalf("reopen: %+v %v", re, err)
 	}
 	// Won't do → wont, dismissed.
@@ -828,22 +828,68 @@ func TestMerge(t *testing.T) {
 	}
 }
 
-// Reopening a fired item dismisses the ask it minted rather than orphaning
-// it on the board; the item mints a new one when it fires again.
-func TestReopenClosesTheMintedAsk(t *testing.T) {
+// A fired step closed by accident and brought back is the same card, at
+// once: open with its first fired_at and session, not fired again by the next
+// Tick, so nothing announces or speaks it a second time and its repeat keeps
+// one next row. One not yet due still waits for its moment.
+func TestReopenDueStepComesBackAsTheSameCard(t *testing.T) {
 	c, th, _ := newTest(t)
-	c.Now = func() time.Time { return time.Date(2026, 9, 3, 9, 0, 0, 0, time.Local) }
-	it, _ := c.Add(Item{Title: "Buy SPY tranche 3", Day: "2026-09-03", Kind: "owner", Source: "owner"})
+	now := time.Date(2026, 9, 3, 22, 0, 0, 0, time.Local)
+	c.Now = func() time.Time { return now }
+	it, _ := c.Add(Item{Title: "Floss", Day: "2026-09-03", At: "22:30", Kind: "owner", Repeat: "daily", Source: "owner"})
+	now = time.Date(2026, 9, 3, 22, 30, 0, 0, time.Local)
 	c.Tick()
 	fired, _ := c.Get(it.ID)
-	if _, err := c.Resolve(it.ID, "scheduled", "owner", ""); err != nil {
+	if fired.State != "fired" || fired.FiredAt == nil {
+		t.Fatalf("%+v", fired)
+	}
+	unread := func() int { tr, _ := th.Get(fired.ThreadID); return tr.Unread }
+	before := unread()
+	now = time.Date(2026, 9, 3, 22, 58, 0, 0, time.Local)
+	if _, err := c.Resolve(it.ID, "dismissed", "owner", ""); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ := th.GetAsk(fired.AskID); a.Active() {
-		t.Fatalf("ask left open after reopen: %+v", a)
+	re, err := c.Resolve(it.ID, "scheduled", "owner", "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := c.Get(it.ID); got.State != "scheduled" || got.AskID != "" {
-		t.Fatalf("%+v", got)
+	if re.State != "fired" || re.FiredAt == nil || !re.FiredAt.Equal(*fired.FiredAt) || re.ThreadID != fired.ThreadID || re.AskID != it.ID {
+		t.Fatalf("back open as the same card: %+v", re)
+	}
+	if a, _ := th.GetAsk(re.AskID); !a.Active() {
+		t.Fatalf("its card is on the board: %+v", a)
+	}
+	now = now.Add(time.Minute)
+	c.Tick()
+	if got, _ := c.Get(it.ID); !got.FiredAt.Equal(*fired.FiredAt) {
+		t.Fatalf("the next Tick fired it again: %+v", got)
+	}
+	if n := unread(); n != before {
+		t.Fatalf("reopen announced the card again: unread %d → %d", before, n)
+	}
+	if next, _ := c.List("2026-09-04", "2026-09-04", "scheduled"); len(next) != 1 {
+		t.Fatalf("one next row of the repeat: %+v", next)
+	}
+
+	// Not yet due: closed early, brought back, it waits for its moment.
+	later, _ := c.Add(Item{Title: "Plants", Day: "2026-09-04", At: "09:00", Kind: "owner", Source: "owner"})
+	if _, err := c.Resolve(later.ID, "done", "claude:thread:x", "watered early"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.Resolve(later.ID, "scheduled", "owner", ""); got.State != "scheduled" || got.FiredAt != nil {
+		t.Fatalf("a step not yet due waits for Tick: %+v", got)
+	}
+
+	// Fired hours ago: the reopen restarts the nag clock, so the next Tick
+	// does not nag (push and speak) it at once; the count is kept.
+	morning, _ := c.Add(Item{Title: "Stretch", Day: "2026-09-04", At: "08:00", Kind: "owner", Source: "owner"})
+	now = time.Date(2026, 9, 4, 8, 0, 0, 0, time.Local)
+	c.Tick()
+	now = time.Date(2026, 9, 4, 15, 0, 0, 0, time.Local)
+	c.Resolve(morning.ID, "dismissed", "owner", "")
+	re, _ = c.Resolve(morning.ID, "scheduled", "owner", "")
+	if re.State != "fired" || re.LastNagAt == nil || !re.LastNagAt.Equal(now) || re.NagCount != 0 {
+		t.Fatalf("the reopen restarts the nag clock: %+v", re)
 	}
 }
 
