@@ -34,7 +34,7 @@ func TestReopenAppendsToTheTrail(t *testing.T) {
 		rows.Scan(&by, &from, &to, &note)
 		got = append(got, by+":"+from+">"+to+":"+note)
 	}
-	want := []string{"owner:>scheduled:", "hub:scheduled>open:fired", "hub:open>done:evidence landed", "owner:done>scheduled:"}
+	want := []string{"owner:>scheduled:", "hub:scheduled>open:fired", "hub:open>done:evidence landed", "owner:done>open:"}
 	if len(got) != len(want) {
 		t.Fatalf("trail %q, want %q", got, want)
 	}
@@ -43,7 +43,8 @@ func TestReopenAppendsToTheTrail(t *testing.T) {
 			t.Fatalf("trail %q, want %q", got, want)
 		}
 	}
-	if re, _ := c.Get(it.ID); re.State != "scheduled" || re.ResolvedBy != "" {
+	// A step still due comes back open, the card it was.
+	if re, _ := c.Get(it.ID); re.State != "fired" || re.ResolvedBy != "" {
 		t.Fatalf("reopened row: %+v", re)
 	}
 }
