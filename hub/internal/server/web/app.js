@@ -383,9 +383,13 @@ function navFit() {
   // it would close it on the very click that opened it.
   const open = !menu.hidden;
   navTabs.forEach(a => tabs.appendChild(a));
-  nav.classList.remove('tight');
+  nav.classList.remove('tight', 'squeeze');
+  const label = more.querySelector('.label');
+  label.style.maxWidth = '';
   more.hidden = true; menu.hidden = true;
-  const fits = () => conn.getBoundingClientRect().right <= nav.getBoundingClientRect().right - 14 + 0.5;
+  // The bar's own right padding, read each time: .squeeze makes it smaller.
+  const fits = () => conn.getBoundingClientRect().right <=
+    nav.getBoundingClientRect().right - parseFloat(getComputedStyle(nav).paddingRight) + 0.5;
   if (fits()) return;
   nav.classList.add('tight');
   if (fits()) return;
@@ -395,6 +399,12 @@ function navFit() {
     menu.prepend(tabs.lastElementChild);
     navMoreDraw();
   }
+  // Sessions alone still too wide (a phone, More wearing a long page name):
+  // the last step drops the brand, tightens the padding and clips More's
+  // label, narrower until + New and the dot are on screen.
+  if (fits()) return;
+  nav.classList.add('squeeze');
+  for (let w = 84; !fits() && w > 0; w -= 12) label.style.maxWidth = Math.max(w - 12, 0) + 'px';
 }
 function navMoreDraw() {
   const menu = document.getElementById('navmenu'), more = document.getElementById('navmore');

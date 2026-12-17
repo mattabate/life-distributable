@@ -112,6 +112,15 @@ a { color: var(--accent); }
 #nav .navmenu[hidden] { display: none; }
 #nav .navmenu a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; }
 #nav.tight .navnew .long { display: none; }
+/* The last resort (app.js navFit): Sessions alone does not fit beside More,
+   so the brand goes, the padding tightens and More's page name is clipped. */
+#nav.squeeze { padding: 0 8px; }
+#nav.squeeze .brand { display: none; }
+#nav.squeeze .tabs a, #nav.squeeze .navmore { padding: 4px 7px; }
+#nav.squeeze .navmore .label {
+  display: inline-block; max-width: 84px; overflow: hidden; text-overflow: ellipsis;
+  vertical-align: bottom;
+}
 /* Starting a session is not a page you navigate to — it is the one thing that
    has to be one click away from wherever he already is (2026-08-26), so
    it lives on the bar next to the connection dot on every route. Its left

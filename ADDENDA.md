@@ -2415,3 +2415,15 @@ Entry format:
 - For: everyone (hub)
 - Fix: Reopen on a step you closed by accident put it back to scheduled with no fired time, so the next calendar tick fired it again: a fresh card, a second push and, with voice on, the line read aloud a second time, and a repeating step could make a second next row. A step that had already fired and is still due now comes back open at once as the card it was (same time, same session), and nothing announces it again; its reminder clock starts over from the reopen, so a step that fired hours ago is not nagged the next minute. A step not yet due, or one that never fired, still waits for its moment as before.
 - How: same merge as add-0008, then `make check`, then `ops/hub.sh restart`. By hand: `hub/internal/calendar/calendar.go` (`resolveLocked`, `reopensOpen`), `hub/internal/calendar/calendar_test.go` (`TestReopenDueStepComesBackAsTheSameCard`), `hub/internal/calendar/events_test.go`, `hub/internal/calendar/steps_test.go`.
+
+## add-0400 · 2026-12-17 · make webcheck runs the console tests on Node 25
+- For: everyone who edits the console (repo)
+- Fix: `make webcheck` passed the test folder to `node --test`, and Node 25 loads a folder argument as a module, so the run failed with "Cannot find module …/web/test" before any test ran. It now passes the test files (`test/*.test.js`), which every Node version runs.
+- Thanks @zenthiccc (#354)
+- How: same merge as add-0008, then `make webcheck`. By hand: `ops/webcheck.sh`.
+
+## add-0401 · 2026-12-17 · On a phone-width console, + New stays on screen on a page behind More
+- For: everyone (web console)
+- Fix: On a narrow window the bar folds its tabs into More, but it stopped once Sessions was the only tab left. On a page behind More, More wears that page's name, so on a 390px phone Configuration pushed + New half off the screen, and at 320px all of it. A last step now drops the brand, tightens the padding and clips More's page name, narrower until + New and the connection dot fit. Wider windows are unchanged.
+- Thanks @zenthiccc (#355)
+- How: same merge as add-0008, then `make webcheck` and `ops/hub.sh restart`. By hand: `hub/internal/server/web/app.js` (`navFit`), `hub/internal/server/web/app.css` (`#nav.squeeze`).
