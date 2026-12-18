@@ -876,3 +876,29 @@ a missing `which` or `on`, or a `which` over 100 characters.
 `power` `on` or `off`; `slots: []` removes it. 400 here for no `which`, more
 than 48 slots, a slot without `from`, `to` and an `on`/`off` power, or a
 field over 100 characters.
+
+## Requests through a link (opt-in)
+
+Off unless one `links` entry in hub.json says `"propose": true` (at most one;
+config refuses a second). Something only the other hub can give (a data
+source it keeps, a change on its side) is asked for in plain words, and lands
+in the chat its door reaches as data for that hub's session, which takes it
+to its own owner. It approves nothing on either hub; this hub's gate keeps
+its own approvals. A session may file one with no card (`lifectl
+propose-out`), though its words reach another person: the preamble tells it
+to leave the owner's private details out, and each one sent is in the hub's
+log by its title. The receiving door (`POST /api/v1/guest/propose`) is the
+other hub's own and not in this repo.
+
+### POST /api/v1/propose-out
+`{title, say?, detail?, action_id?}` → the other hub's
+`POST /api/v1/guest/propose` with the link's key → 202 `{ok, action_id}`.
+`title` 1 to 80 characters and `say` at most 300 (each made one line),
+`detail` at most 2000; `action_id` letters, digits and dashes (at most 64),
+the id of an action this hub's gate holds when the request is about one,
+else a new `req-…` id, returned so a follow-up can quote it. Any 2xx from the
+other hub is this 202. 400 here for any of those; 404 when no link says
+`"propose": true`; the same 503/502 as the link's chat, and 502 when the
+other hub answers 404 (its door takes no requests on this key); its other
+answers passed through, such as 400, 409 (not now) and 429 (its door caps
+the requests a day).

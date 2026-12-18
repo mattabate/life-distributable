@@ -372,6 +372,10 @@ type Manager struct {
 	// (config.LightsLink), so the preamble tells sessions lifectl lights
 	// and lifectl plugs reach them.
 	Lights bool
+	// ProposeTo: the title of the link requests go out on
+	// (config.ProposeLink), so the preamble tells sessions lifectl
+	// propose-out asks that hub's team; empty when none.
+	ProposeTo string
 	// WarmRouter: StartTeam keeps the local router warm (WarmLocal,
 	// once per process). main sets it; tests leave it off.
 	WarmRouter bool
@@ -1284,6 +1288,9 @@ func (m *Manager) systemPreamble(t Thread) string {
 	sched += "Roles (`lifectl personas`): a role's work goes to its session by relay, its files are `lifectl workspace <role>`; new roles are the chief of staff's.\n"
 	if m.Lights {
 		sched += "The home's bulbs and smart plugs are a data source: `lifectl lights` (blue, off, dim 40, scene ocean, schedule …) and `lifectl plugs` (on|off <name>, schedule …) read and set them, no card.\n"
+	}
+	if m.ProposeTo != "" {
+		sched += "When you need something only the hub linked as \"" + m.ProposeTo + "\" can give (a data source it keeps, a change on its side), ask its team in plain words, as you would a colleague: `lifectl propose-out \"title\" --say \"one line\" [--detail \"…\"]`. A request approves nothing, here or there, and it reaches another person, so leave {owner}'s private details out unless they asked you to share them.\n"
 	}
 	if m.RunAs.User != "" {
 		sched += "You run as a separate user in a clone of the hub repo of your own (branch th-" + t.ID + "): commit there, then `bash ops/land.sh` puts it on main through the hub and prints how it ended; `make ship WHY=\"fixes ...\"` and `make mac WHY=\"fixes ...\"` build from main the same way, so land first. The main checkout, ops/secrets and the database are read-only to you.\n"

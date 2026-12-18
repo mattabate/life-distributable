@@ -43,7 +43,7 @@ func (c *Config) checkDoors() []string {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	lights := ""
+	lights, propose := "", ""
 	for _, n := range names {
 		l := c.Links[n]
 		if l.Lights {
@@ -51,6 +51,12 @@ func (c *Config) checkDoors() []string {
 				bad = append(bad, fmt.Sprintf("links.%s: lights is already links.%s's; one link only", n, lights))
 			}
 			lights = n
+		}
+		if l.Propose {
+			if propose != "" {
+				bad = append(bad, fmt.Sprintf("links.%s: propose is already links.%s's; one link only", n, propose))
+			}
+			propose = n
 		}
 		u, err := url.Parse(l.URL)
 		switch {
@@ -70,9 +76,19 @@ func (c *Config) checkDoors() []string {
 // LightsLink: the link that carries the lights, by name; ok false when none.
 // With two (config refuses that), the first by name.
 func (c *Config) LightsLink() (string, Link, bool) {
+	return c.linkWith(func(l Link) bool { return l.Lights })
+}
+
+// ProposeLink: the link this hub's requests go out on, by name; ok false
+// when none. With two (config refuses that), the first by name.
+func (c *Config) ProposeLink() (string, Link, bool) {
+	return c.linkWith(func(l Link) bool { return l.Propose })
+}
+
+func (c *Config) linkWith(has func(Link) bool) (string, Link, bool) {
 	names := make([]string, 0, len(c.Links))
 	for n, l := range c.Links {
-		if l.Lights {
+		if has(l) {
 			names = append(names, n)
 		}
 	}

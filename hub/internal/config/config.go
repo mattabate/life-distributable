@@ -67,6 +67,9 @@ type Link struct {
 	URL     string `json:"url"`
 	KeyFile string `json:"key_file"`
 	Lights  bool   `json:"lights,omitempty"`
+	// Propose: this hub's sessions file requests with the other hub's team
+	// through its POST /api/v1/guest/propose (server/propose_out.go).
+	Propose bool `json:"propose,omitempty"`
 }
 
 type Project struct {

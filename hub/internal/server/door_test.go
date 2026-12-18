@@ -287,6 +287,8 @@ func TestLinkAndDoorConfig(t *testing.T) {
 		{links: map[string]config.Link{"Bad Name": {URL: "https://hub.tail1234.ts.net", KeyFile: "k"}}, bad: "not a name"},
 		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k"}}},
 		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true}}, bad: "one link only"},
+		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true, Propose: true}}},
+		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Propose: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Propose: true}}, bad: "propose is already"},
 		{doors: map[string]config.Door{"sam": {Gen: 1, Since: "2026-11-30", Reaches: "cto"}}},
 		{doors: map[string]config.Door{"sam": {Gen: 0, Since: "2026-11-30", Reaches: "cto"}}, bad: "gen"},
 		{doors: map[string]config.Door{"sam": {Gen: 1, Since: "soon", Reaches: "cto"}}, bad: "since"},
@@ -430,5 +432,89 @@ func TestLightsThroughALink(t *testing.T) {
 	}
 	if w := callAs(s, SessionToken(s.token, th.ID), "POST", "/api/v1/plugs", map[string]any{"which": "Heater", "on": true}); w.Code != 200 {
 		t.Fatal("a plug from a session:", w.Code, w.Body.String())
+	}
+}
+
+// Requests through a link: off with no propose link, then a session's
+// request goes to the other hub's guest/propose with the link's key, its body
+// rebuilt and given an id, the 202 carrying that id back.
+func TestProposeThroughALink(t *testing.T) {
+	s := newTest(t)
+	s.cfg.SessionTokens = true
+	var gotAuth, gotPath, gotBody string
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotPath = r.Header.Get("Authorization"), r.URL.RequestURI()
+		b := new(bytes.Buffer)
+		b.ReadFrom(r.Body)
+		gotBody = b.String()
+		if strings.Contains(gotBody, "many") {
+			w.WriteHeader(429)
+			w.Write([]byte(`{"error":"20 a day"}`))
+			return
+		}
+		w.WriteHeader(202)
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer other.Close()
+	old := linkClient.Transport
+	linkClient.Transport = other.Client().Transport
+	defer func() { linkClient.Transport = old }()
+
+	s.cfg.Links = map[string]config.Link{"home": {Title: "Home", URL: other.URL, KeyFile: "ops/secrets/link-home", Lights: true}}
+	if w := s.do(t, "POST", "/api/v1/propose-out", map[string]string{"title": "x"}); w.Code != 404 || gotPath != "" {
+		t.Fatal("no propose link:", w.Code, gotPath)
+	}
+	s.cfg.Links["home"] = config.Link{Title: "Home", URL: other.URL, KeyFile: "ops/secrets/link-home", Propose: true}
+	os.MkdirAll(filepath.Join(s.cfg.Root, "ops", "secrets"), 0o700)
+	os.WriteFile(filepath.Join(s.cfg.Root, "ops", "secrets", "link-home"), []byte("g1.home.abc\n"), 0o600)
+
+	var th threads.Thread
+	json.Unmarshal(s.do(t, "POST", "/api/v1/threads", map[string]string{"prompt": "x"}).Body.Bytes(), &th)
+	w := callAs(s, SessionToken(s.token, th.ID), "POST", "/api/v1/propose-out", map[string]any{"title": "A cats  page\n", "say": "Could we\nshare the cats?", "detail": " Feeding times. ", "evil": 1})
+	var out struct {
+		OK       bool   `json:"ok"`
+		ActionID string `json:"action_id"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &out)
+	if w.Code != 202 || !out.OK || !strings.HasPrefix(out.ActionID, "req-") || gotAuth != "Bearer g1.home.abc" || gotPath != "/api/v1/guest/propose" ||
+		gotBody != `{"action_id":"`+out.ActionID+`","detail":"Feeding times.","say":"Could we share the cats?","title":"A cats page"}` {
+		t.Fatal("from a session:", w.Code, w.Body.String(), gotAuth, gotPath, gotBody)
+	}
+	if w := s.do(t, "POST", "/api/v1/propose-out", map[string]string{"title": "Run it", "action_id": "act-12"}); w.Code != 202 || !strings.Contains(w.Body.String(), `"action_id":"act-12"`) || !strings.Contains(gotBody, `"action_id":"act-12"`) {
+		t.Fatal("about an action:", w.Code, w.Body.String(), gotBody)
+	}
+	if w := s.do(t, "POST", "/api/v1/propose-out", map[string]string{"title": "many"}); w.Code != 429 || !strings.Contains(w.Body.String(), "20 a day") {
+		t.Fatal("their cap passes back:", w.Code, w.Body.String())
+	}
+	for _, bad := range []map[string]string{
+		{"title": ""},
+		{"title": strings.Repeat("x", 81)},
+		{"title": "x", "say": strings.Repeat("x", 301)},
+		{"title": "x", "detail": strings.Repeat("x", 2001)},
+		{"title": "x", "action_id": "no spaces"},
+	} {
+		gotPath = ""
+		if w := s.do(t, "POST", "/api/v1/propose-out", bad); w.Code != 400 || gotPath != "" {
+			t.Fatal("refused here first:", bad, w.Code, gotPath)
+		}
+	}
+}
+
+// Their 404 (a door that takes no requests) is not this hub's own.
+func TestProposeOutTheirNotFound(t *testing.T) {
+	s := newTest(t)
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+		w.Write([]byte(`{"error":"no such route"}`))
+	}))
+	defer other.Close()
+	old := linkClient.Transport
+	linkClient.Transport = other.Client().Transport
+	defer func() { linkClient.Transport = old }()
+	s.cfg.Links = map[string]config.Link{"home": {URL: other.URL, KeyFile: "ops/secrets/link-home", Propose: true}}
+	os.MkdirAll(filepath.Join(s.cfg.Root, "ops", "secrets"), 0o700)
+	os.WriteFile(filepath.Join(s.cfg.Root, "ops", "secrets", "link-home"), []byte("g1.home.abc\n"), 0o600)
+	if w := s.do(t, "POST", "/api/v1/propose-out", map[string]string{"title": "x"}); w.Code != 502 || !strings.Contains(w.Body.String(), "takes no requests") {
+		t.Fatal("their 404:", w.Code, w.Body.String())
 	}
 }

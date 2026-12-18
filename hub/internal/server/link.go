@@ -28,7 +28,8 @@ import (
 // (sessionlimits.go): the words are the owner's, so no session writes them,
 // and what the other hub shows its guest is the owner's to read, not a
 // session's. A link that says "lights" also gets its key on the guest
-// lights calls, which a session may make (lights.go).
+// lights calls, which a session may make (lights.go), and one that says
+// "propose" on a session's request to guest/propose (propose_out.go).
 const (
 	linkSayMax  = 4000
 	linkBodyMax = 1 << 20
