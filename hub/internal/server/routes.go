@@ -168,6 +168,7 @@ func (s *Server) routes() []route {
 		{"POST /api/v1/plugs", s.postPlugs, false},
 		{"GET /api/v1/plugs/schedule", s.getPlugsSchedule, false},
 		{"POST /api/v1/plugs/schedule", s.postPlugsSchedule, false},
+		{"POST /api/v1/propose-out", s.postProposeOut, false},
 	}
 }
 

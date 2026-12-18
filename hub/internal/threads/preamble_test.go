@@ -62,9 +62,14 @@ func TestPreambleBudget(t *testing.T) {
 		t.Error("a lights link but no lights line")
 	}
 	m.Lights = false
+	m.ProposeTo = "Sam"
+	if p := m.systemPreamble(th); !strings.Contains(p, "the hub linked as \"Sam\"") || !strings.Contains(p, "`lifectl propose-out") {
+		t.Error("a propose link but no line saying how to ask its team")
+	}
+	m.ProposeTo = ""
 	p := m.systemPreamble(th)
-	if strings.Contains(p, "lifectl plugs") {
-		t.Error("the lights line with no lights link")
+	if strings.Contains(p, "lifectl plugs") || strings.Contains(p, "propose-out") {
+		t.Error("a link's line with no such link")
 	}
 	t.Logf("preamble bytes: %d", len(p))
 	if len(p) > 12000 {

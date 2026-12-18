@@ -177,6 +177,12 @@ func main() {
 	thr.OwnerName = cfg.OwnerName
 	thr.Surfaces = cfg.Surfaces
 	_, _, thr.Lights = cfg.LightsLink()
+	if n, l, ok := cfg.ProposeLink(); ok {
+		thr.ProposeTo = strings.TrimSpace(l.Title)
+		if thr.ProposeTo == "" {
+			thr.ProposeTo = n
+		}
+	}
 	// A session process from an earlier hub is closed before its next
 	// message, so that turn runs on this hub's environment (#266).
 	thr.Booted = time.Now()

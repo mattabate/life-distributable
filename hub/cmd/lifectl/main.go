@@ -127,6 +127,17 @@ func main() {
 			"exec_type": *exec, "exec_payload": json.RawMessage(*payload), "gated": *gated, "thread_id": *thread,
 			"say": *say, "run_id": os.Getenv("LIFE_RUN_ID"), "source": src}
 		c.call("POST", "/api/v1/actions", body)
+	case "propose-out":
+		// A request to another hub's team, through the link that says
+		// "propose": true (shared/api.md, Requests through a link):
+		//   lifectl propose-out "title" [--say "one line"] [--detail "…|@file"] [--action <id>]
+		need(3)
+		fs := flag.NewFlagSet("propose-out", flag.ExitOnError)
+		say := fs.String("say", "", "one line they read first (≤300 chars)")
+		detail := fs.String("detail", "", "the rest, plain words (≤2000 chars)")
+		action := fs.String("action", "", "the id of an action this hub's gate holds, when it is about one")
+		title := flagsAround(fs, os.Args[2:])
+		c.call("POST", "/api/v1/propose-out", map[string]any{"title": title, "say": *say, "detail": text(*detail), "action_id": *action})
 	case "relay":
 		// Hand a task or a fact to ANOTHER session. Delivered at once
 		// inside the daily allowance between sessions; past it, an approval
@@ -2009,6 +2020,8 @@ hub       api METHOD /api/v1/… [json|@file|-] · status · reload · jobs · r
 gate     propose --title t --detail d [--kind money|delete|contact|share|commit|other] [--gated]
             [--exec none|shell|claude --payload json] [--project p] [--thread id] [--say "…"]
           actions [state] · approve|deny|dismiss|reopen <id> [note…]
+          propose-out "title" [--say "one line"] [--detail "…|@file"] [--action <id>]
+            (a request to another hub's team, through the link that says "propose": true)
           relay <session-id> "text|@file" --now|--todo "title" [--why "…"] [--say "…"] [--thread id]
           todo [--all] · todo add "task" [--from who] · todo done|drop <n> ["what happened"] · todo wait <n> "<what it waits on>" · todo open <n>
           meeting list [--all] · meeting open "topic" --members a,b,c [--parent id] [--text "…"] · meeting read <id>
