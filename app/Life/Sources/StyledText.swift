@@ -1048,7 +1048,7 @@ private struct CodeBlock: View {
                 }
                 Spacer(minLength: 8)
                 Button {
-                    UIPasteboard.general.string = code
+                    copyPlain(code)
                     copied = true
                     Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                 } label: {
@@ -1091,6 +1091,14 @@ private struct CodeBlock: View {
 /// way to render it: a navigation bar title, a notification body.
 func mdPlain(_ s: String) -> String {
     String(md(s).characters)
+}
+
+/// Words on the pasteboard as plain text and nothing else. `.string =` let
+/// the system read a draft starting "Subject: Following up…" as a `subject:`
+/// URL, and Mail, Gmail and Drive pasted that URL: the whole email as one
+/// blue percent-encoded link.
+func copyPlain(_ s: String) {
+    UIPasteboard.general.setItems([["public.utf8-plain-text": s]])
 }
 
 /// A card's words as plain text for the pasteboard — "Copy text" in a card's

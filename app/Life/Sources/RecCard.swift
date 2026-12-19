@@ -32,7 +32,7 @@ struct RecCard: View {
              buttons: buttons, busy: busy, error: error)
         .contextMenu {
             if open { Button { decide("") } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") } }
-            Button { UIPasteboard.general.string = copyText(rec.title, rec.because ?? rec.detail ?? "") } label: { Label("Copy text", systemImage: "doc.on.doc") }
+            Button { copyPlain(copyText(rec.title, rec.because ?? rec.detail ?? "")) } label: { Label("Copy text", systemImage: "doc.on.doc") }
         }
         .id(rec.id)
     }

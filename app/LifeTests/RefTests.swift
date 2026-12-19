@@ -1,6 +1,7 @@
 // A bare hub id in a card's text is a link on both surfaces. The console (ui.test.js, mdInline) and the phone (linkRefs,
 // which StyledText runs every line through) read this one table: text → the
 // ids that come out linked, in order.
+import UIKit
 import XCTest
 @testable import Life
 
@@ -86,5 +87,21 @@ final class RefTests: XCTestCase {
         XCTAssertFalse(macOpensSaved(URL(fileURLWithPath: "/tmp/run.command")))
         XCTAssertFalse(macOpensSaved(URL(fileURLWithPath: "/tmp/link.webloc")))
         XCTAssertFalse(macOpensSaved(URL(fileURLWithPath: "/tmp/noext")))
+    }
+
+    /// A copy box's draft pastes as words, never as a `subject:` URL.
+    /// A smoke test: the simulator stores `.string =` the same way, so this
+    /// guards the one-item shape, not the Mail paste itself. The pasteboard
+    /// is put back afterwards.
+    func testCopyIsPlainText() {
+        let saved = UIPasteboard.general.items
+        addTeardownBlock { UIPasteboard.general.items = saved }
+        let draft = "Subject: Following up from yesterday\n\nHello,"
+        copyPlain(draft)
+        let types = UIPasteboard.general.types
+        XCTAssertTrue(types.contains("public.utf8-plain-text"))
+        XCTAssertFalse(types.contains("public.url"))
+        XCTAssertEqual(UIPasteboard.general.numberOfItems, 1)
+        XCTAssertEqual(UIPasteboard.general.string, draft)
     }
 }
