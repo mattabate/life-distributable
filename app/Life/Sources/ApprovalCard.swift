@@ -84,7 +84,7 @@ struct ApprovalCard: View {
         }
         .contextMenu {
             if isOpen, a.thread_id != nil { Button { pick("") } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") } }
-            Button { UIPasteboard.general.string = a.id } label: { Label("Copy id", systemImage: "doc.on.doc") }
+            Button { copyPlain(a.id) } label: { Label("Copy id", systemImage: "doc.on.doc") }
         }
         .navigationDestination(item: $openThread) { ThreadDetail(thread: $0, focusCard: a.id, armOnOpen: armOnOpen) }
         // Back out of the session and the pick is spent: a later plain open

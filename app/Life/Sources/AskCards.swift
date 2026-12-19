@@ -130,7 +130,7 @@ struct AskCard: View {
             } else if !closed, a.kind != "install" || (!a.isMacInstall && a.phoneLink == nil) {
                 Button { dismiss.act() } label: { Label("Dismiss", systemImage: "xmark") }
             }
-            Button { UIPasteboard.general.string = copyText(a.said ?? "", a.detailWithoutLinks) } label: { Label("Copy text", systemImage: "doc.on.doc") }
+            Button { copyPlain(copyText(a.said ?? "", a.detailWithoutLinks)) } label: { Label("Copy text", systemImage: "doc.on.doc") }
             if let u = shareURL {
                 Button { UIPasteboard.general.url = u } label: { Label("Copy link", systemImage: "link") }
             }
