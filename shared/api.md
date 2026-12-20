@@ -768,9 +768,11 @@ over `drop_gen`; raising `drop_gen` revokes it. Owner-only, and 403 to any
 request that names a session. 404 when `drop_persona` is empty.
 
 ### GET /api/v1/links
-→ `{links: [{name, title, lights?}]}`, by name: one Sessions row each.
+→ `{links: [{name, title, lights?, cats?}]}`, by name: one Sessions row each.
 `lights: true` on the one that shares its bulbs and plugs (below), which
-puts the Lights card on Configuration. No address or key is in it.
+puts the Lights card on Configuration; `cats: true` on the one whose cats
+this hub reads (below), which puts the Cats card there. No address or key
+is in it.
 
 ### GET /api/v1/links/{name}/chat
 `?after=&limit=` (positive integers, passed on; nothing else is) → the other
@@ -876,6 +878,32 @@ a missing `which` or `on`, or a `which` over 100 characters.
 `power` `on` or `off`; `slots: []` removes it. 400 here for no `which`, more
 than 48 slots, a slot without `from`, `to` and an `on`/`off` power, or a
 field over 100 characters.
+
+## Cats through a link (opt-in)
+
+Off unless one `links` entry in hub.json says `"cats": true` (at most one;
+config refuses a second). Another hub on the tailnet keeps the home's litter
+robots and the cats' visits and weights, and shares them through its guest
+door. Read-only: one GET with that link's key and no body, so nothing of this
+hub's goes out, and this hub keeps no copy, no sync and no write. The other
+hub's door decides what it shares and caps the reads. A session may read
+them too: a litter box's state is not the owner's words. 404 when no link
+carries the cats; otherwise the same 503/502 as the link's chat (no key yet;
+unreachable, not JSON, or the key refused), and the other hub's own answer
+and status passed through, its 429 included.
+
+### GET /api/v1/cats
+→ the other hub's `GET /api/v1/guest/cats`, such as `{configured, rows,
+last?, robots: [{serial, name, model, online, state, litter_pct, drawer_pct,
+drawer_full?, hopper_status?, clean_cycles, at, visits?, days?,
+visits_per_day?, weights?: [{at, pounds, pet?}]}], cats: [{pet, name,
+visits, visits_per_day, pounds?, last_visit, days: [{day, visits}]}]}`.
+`configured` is false while that hub has no robots set up; `rows` and
+`last` are its own count of readings and the newest one's time. A robot's `litter_pct` and
+`drawer_pct` are percents and `at` is when it reported them. `cats` is one
+per pet, most visits first; `pounds` is its newest weighing and `days` the
+last 10 local days, oldest first. A field may be missing, and the other hub
+may add more.
 
 ## Requests through a link (opt-in)
 

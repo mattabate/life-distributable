@@ -106,6 +106,42 @@ final class DecodeTests: XCTestCase {
         XCTAssertEqual(r.results?.first?.error, "offline")
     }
 
+    /// The cats link's flag, and the other hub's robots and cats as its guest
+    /// door shapes them (shared/api.md, "Cats through a link"): optional
+    /// fields may be missing, and a field of an odd shape is dropped alone.
+    func testCats() throws {
+        let l = try decode(LinkList.self, """
+        {"links":[{"name":"home","title":"Home","lights":true,"cats":true},{"name":"planner","title":"Planner"}]}
+        """)
+        XCTAssertEqual(l.links.first { $0.cats == true }?.name, "home")
+        XCTAssertNil(l.links.last?.cats)
+        let c = try decode(CatsReport.self, """
+        {"configured":true,"rows":184,"last":"2026-12-20T08:00:00Z",
+         "robots":[{"serial":"R1-0001","name":"Hall box","model":"R1","online":true,"state":"ready","litter_pct":72.5,"drawer_pct":88,
+                    "drawer_full":true,"hopper_status":"enabled","clean_cycles":1310,"at":"2026-12-20T08:00:00.482Z","visits":55,"days":10,"visits_per_day":5.5,
+                    "weights":[{"at":"2026-12-20T07:40:00Z","pounds":9.42,"pet":"p1"}]},
+                   {"serial":"R1-0002","name":"Upstairs","model":"R1","online":false,"state":"offline","litter_pct":50,"drawer_pct":10,"clean_cycles":"many","at":"2026-12-19T08:00:00Z"}],
+         "cats":[{"pet":"p1","name":"Mochi","visits":34,"visits_per_day":3.4,"pounds":9.42,"last_visit":"2026-12-20T07:40:00Z","days":[{"day":"2026-12-19","visits":3},{"day":"2026-12-20","visits":4}]},
+                 {"pet":"p2","name":"Pepper","visits":21,"visits_per_day":2.1,"last_visit":"2026-12-20T05:00:00Z","days":[]}]}
+        """)
+        XCTAssertEqual(c.configured, true)
+        XCTAssertEqual(c.rows, 184)
+        XCTAssertNotNil(c.last)
+        XCTAssertEqual(c.robots?.map(\.name), ["Hall box", "Upstairs"])
+        XCTAssertEqual(c.robots?.first?.litter_pct, 72.5)
+        XCTAssertEqual(c.robots?.first?.drawer_full, true)
+        XCTAssertNotNil(c.robots?.first?.at, "a time with fractional seconds decodes")
+        XCTAssertEqual(c.robots?.first?.weights?.first?.pounds, 9.42)
+        XCTAssertNil(c.robots?.last?.clean_cycles)
+        XCTAssertNil(c.robots?.last?.drawer_full)
+        XCTAssertEqual(c.cats?.map(\.name), ["Mochi", "Pepper"])
+        XCTAssertEqual(c.cats?.first?.days?.last?.visits, 4)
+        XCTAssertNil(c.cats?.last?.pounds)
+        let none = try decode(CatsReport.self, #"{"configured":false,"rows":0}"#)
+        XCTAssertEqual(none.configured, false)
+        XCTAssertNil(none.cats)
+    }
+
     func testLinkChat() throws {
         let c = try decode(LinkChat.self, """
         {"messages":[{"id":4,"ts":"2026-11-29T14:00:00Z","from":"them","text":"The call is at 2."},

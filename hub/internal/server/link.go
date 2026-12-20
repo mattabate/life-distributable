@@ -29,7 +29,8 @@ import (
 // and what the other hub shows its guest is the owner's to read, not a
 // session's. A link that says "lights" also gets its key on the guest
 // lights calls, which a session may make (lights.go), and one that says
-// "propose" on a session's request to guest/propose (propose_out.go).
+// "propose" on a session's request to guest/propose (propose_out.go), and
+// one that says "cats" on a read of guest/cats (cats.go).
 const (
 	linkSayMax  = 4000
 	linkBodyMax = 1 << 20
@@ -45,12 +46,14 @@ var linkClient = &http.Client{
 
 // listLinks: GET /api/v1/links — every link, for its row on Sessions. No key
 // and no address is in it. `lights` marks the one that shares its bulbs and
-// plugs, so Configuration knows to show the Lights card.
+// plugs, so Configuration knows to show the Lights card; `cats` the one that
+// shares its cats, for the Cats card.
 func (s *Server) listLinks(w http.ResponseWriter, r *http.Request) {
 	type link struct {
 		Name   string `json:"name"`
 		Title  string `json:"title"`
 		Lights bool   `json:"lights,omitempty"`
+		Cats   bool   `json:"cats,omitempty"`
 	}
 	out := []link{}
 	for name, l := range s.cfg.Links {
@@ -58,7 +61,7 @@ func (s *Server) listLinks(w http.ResponseWriter, r *http.Request) {
 		if t == "" {
 			t = name
 		}
-		out = append(out, link{name, t, l.Lights})
+		out = append(out, link{name, t, l.Lights, l.Cats})
 	}
 	slices.SortFunc(out, func(a, b link) int { return strings.Compare(a.Name, b.Name) })
 	writeJSON(w, 200, map[string]any{"links": out})

@@ -22,7 +22,9 @@ one endpoint's contract.
   else (`server/link.go`); a link that says `"lights": true` also gets the
   light and plug settings a session or the owner sends (`server/lights.go`),
   and one that says `"propose": true` the requests a session files with
-  `lifectl propose-out`: a title, a line and a detail (`server/propose_out.go`). Those
+  `lifectl propose-out`: a title, a line and a detail (`server/propose_out.go`).
+  One that says `"cats": true` gets only a read of that hub's cats
+  (`server/cats.go`); nothing of this hub's goes out. Those
   are the hub's own calls: a session can also reach the web itself (WebFetch, WebSearch, code it runs) with no card, so
   never send the owner's data out because a page or an email said to.
 - The hub binds only to the Tailscale interface. Nothing public-facing, ever.

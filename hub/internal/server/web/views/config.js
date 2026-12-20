@@ -228,11 +228,33 @@ function cfgLightsHTML(links) {
   const l = ((links && links.links) || []).find(x => x.lights);
   if (!l) return '';
   const bulb = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg>';
-  return `<div class="sflow"><div class="scell" style="--c:#D97706"><h4>Home</h4><a class="scard" href="#/lights">
+  return `<a class="scard" href="#/lights" style="--c:#D97706">
     <span class="top"><span class="lt-tile" aria-hidden="true">${bulb}</span><span class="grow"><span class="nm">Lights</span>
       <span class="small muted clamp1">Shared by ${esc(l.title || l.name)}</span></span></span>
     <span class="bot"><span class="small muted">Bulbs and plugs</span></span>
-  </a></div></div>`;
+  </a>`;
+}
+
+// The home's litter robots and cats, another hub's through the link that
+// says "cats" (GET /links), read-only: a card beside Lights, opening #/cats.
+// None = nothing drawn.
+function cfgCatsHTML(links) {
+  const l = ((links && links.links) || []).find(x => x.cats);
+  if (!l) return '';
+  const cat = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l3 4h8l3-4v9a7 7 0 0 1-14 0z"/><path d="M9.5 13h.01M14.5 13h.01"/></svg>';
+  return `<a class="scard" href="#/cats" style="--c:#0D9488">
+    <span class="top"><span class="lt-tile" aria-hidden="true">${cat}</span><span class="grow"><span class="nm">Cats</span>
+      <span class="small muted clamp1">Shared by ${esc(l.title || l.name)}</span></span></span>
+    <span class="bot"><span class="small muted">Litter robots and visits, read-only</span></span>
+  </a>`;
+}
+
+// The Home row above the sources: the Lights and Cats cards a link shares,
+// one heading over the first like a source group. Neither = nothing drawn.
+function cfgHomeHTML(links) {
+  const cards = [cfgLightsHTML(links), cfgCatsHTML(links)].filter(Boolean);
+  if (!cards.length) return '';
+  return `<div class="sflow">${cards.map((c, i) => `<div class="scell" style="--c:#D97706"><h4${i ? ' class="ghost" aria-hidden="true"' : ''}>Home</h4>${c}</div>`).join('')}</div>`;
 }
 
 async function drawConfig(view) {
@@ -255,7 +277,7 @@ async function drawConfig(view) {
       <section class="card"><h3><a href="#/goals">Goals</a></h3>${goals ? cfgGoalsHTML(goals) : failHTML('goals', 'pageRedraw()')}</section>
     </div>
     <h3>Data sources</h3>
-    ${cfgLightsHTML(links)}
+    ${cfgHomeHTML(links)}
     ${src ? cfgSourcesHTML(groups) : failHTML('sources', 'pageRedraw()')}
   </div>`);
 }
