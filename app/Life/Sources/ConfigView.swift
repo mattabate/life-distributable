@@ -31,6 +31,8 @@ struct ConfigData: Sendable {
     var settings: HubSettings?
     /// The link that shares another hub's bulbs and plugs: the Lights card.
     var lightsLink: HubLink?
+    /// The link that shares another hub's cats, read-only: the Cats card.
+    var catsLink: HubLink?
 }
 
 /// The part of `GET /settings` this page reads: owner_name, hub.json's name
@@ -180,7 +182,7 @@ struct ConfigView: View {
                         block("Goals", opens: { GoalsView() }) { goals(d.goals) }
                     }
                     heading("Data sources").padding(.top, 6).id("sources")
-                    if let l = d.lightsLink { lightsCard(l) }
+                    home(d)
                     sources(d.sources.groups)
                         #if targetEnvironment(simulator)
                         // LIFE_SCROLL=sources ops/screens.sh more:config — the sections are below the fold.
@@ -212,8 +214,10 @@ struct ConfigView: View {
             let st = try? await hub.status()
             let people = try? await hub.personaThreads()
             let set = try? await hub.settings()
-            let lights = (try? await hub.links())?.first { $0.lights == true }
-            return ConfigData(quota: q, model: m, goals: g, sources: try await hub.sources(), status: st, people: people, settings: set, lightsLink: lights)
+            let links = try? await hub.links()
+            let lights = links?.first { $0.lights == true }
+            let cats = links?.first { $0.cats == true }
+            return ConfigData(quota: q, model: m, goals: g, sources: try await hub.sources(), status: st, people: people, settings: set, lightsLink: lights, catsLink: cats)
         }
     }
 
@@ -691,6 +695,21 @@ struct ConfigView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The Home group above the sources: the Lights and Cats cards a link
+    /// shares, under one tag like a source group's (the console's
+    /// cfgHomeHTML). Lights only, or cats only, is one card under it;
+    /// neither draws nothing.
+    @ViewBuilder private func home(_ d: ConfigData) -> some View {
+        if d.lightsLink != nil || d.catsLink != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Home").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color(hex: "#D97706"))
+                if let l = d.lightsLink { lightsCard(l) }
+                if let l = d.catsLink { catsCard(l) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     /// The home's bulbs and plugs, another hub's through the lights link:
     /// one card the width of a source card, opening LightsView (the
     /// console's cfgLightsHTML).
@@ -702,6 +721,30 @@ struct ConfigView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Lights").font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     Text("Bulbs and plugs, shared by \(l.title)").font(.system(size: 12)).foregroundStyle(muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(muted)
+            }
+            .padding(EdgeInsets(top: 10, leading: 13, bottom: 10, trailing: 12))
+            .frame(maxWidth: mac ? 420 : .infinity, alignment: .leading)
+            .background(panel, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(line, lineWidth: 1) }
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The home's litter robots and cats, another hub's through the cats
+    /// link, read-only: a card like the Lights one, opening CatsView (the
+    /// console's cfgCatsHTML).
+    private func catsCard(_ l: HubLink) -> some View {
+        NavigationLink { CatsView() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "pawprint.fill").font(.system(size: 15)).foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background(Color(hex: "#0D9488"), in: RoundedRectangle(cornerRadius: 7))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Cats").font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Text("Litter robots and visits, shared by \(l.title)").font(.system(size: 12)).foregroundStyle(muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(muted)

@@ -70,6 +70,10 @@ type Link struct {
 	// Propose: this hub's sessions file requests with the other hub's team
 	// through its POST /api/v1/guest/propose (server/propose_out.go).
 	Propose bool `json:"propose,omitempty"`
+	// Cats: that hub shares its litter robots and cats through its door, and
+	// this hub's GET /api/v1/cats reads them there, read-only
+	// (server/cats.go); at most one link says so.
+	Cats bool `json:"cats,omitempty"`
 }
 
 type Project struct {

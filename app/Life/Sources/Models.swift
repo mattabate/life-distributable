@@ -1462,6 +1462,8 @@ struct HubLink: Codable, Identifiable, Hashable {
     var title: String
     /// This link shares its hub's bulbs and plugs (LightsView).
     var lights: Bool?
+    /// This link shares its hub's litter robots and cats, read-only (CatsView).
+    var cats: Bool?
     var id: String { name }
 }
 
@@ -1565,6 +1567,118 @@ struct LightDay: Codable, Hashable {
 
 struct LightDays: Codable {
     var schedules: [LightDay]?
+}
+
+// MARK: - Cats (GET /api/v1/cats)
+//
+// Another hub's litter robots and cats, through the link that says "cats",
+// read-only. Every field is that hub's, so anything but a name or key may be
+// missing, and a field of a shape this build does not know is dropped, never
+// the whole page.
+/// One day's visits. A day with no `day` drops that cat's whole days list.
+struct CatDay: Codable, Hashable {
+    var day: String
+    var visits: Int
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        day = try c.decode(String.self, forKey: .day)
+        visits = c.soft(.visits) ?? 0
+    }
+}
+
+/// One cat: its visits, the newest weighing, the last 10 local days.
+struct CatPet: Codable, Identifiable, Hashable {
+    var pet: String
+    var name: String
+    var visits: Int?
+    var visits_per_day: Double?
+    var pounds: Double?
+    var last_visit: Date?
+    var days: [CatDay]?
+    var id: String { pet }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        pet = c.soft(.pet) ?? ""
+        name = c.soft(.name) ?? pet
+        if pet.isEmpty { pet = name }
+        visits = c.soft(.visits)
+        visits_per_day = c.soft(.visits_per_day)
+        pounds = c.soft(.pounds)
+        last_visit = c.soft(.last_visit)
+        days = c.soft(.days)
+    }
+}
+
+struct CatWeight: Codable, Hashable {
+    var at: Date?
+    var pounds: Double?
+    var pet: String?
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        at = c.soft(.at)
+        pounds = c.soft(.pounds)
+        pet = c.soft(.pet)
+    }
+}
+
+/// One litter robot as it last reported; the percents are 0-100.
+struct CatRobot: Codable, Identifiable, Hashable {
+    var serial: String
+    var name: String
+    var model: String?
+    var online: Bool?
+    var state: String?
+    var litter_pct: Double?
+    var drawer_pct: Double?
+    var drawer_full: Bool?
+    var hopper_status: String?
+    var clean_cycles: Int?
+    var at: Date?
+    var visits: Int?
+    var days: Double?
+    var visits_per_day: Double?
+    var weights: [CatWeight]?
+    var id: String { serial }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        serial = c.soft(.serial) ?? ""
+        name = c.soft(.name) ?? serial
+        if serial.isEmpty { serial = name }
+        model = c.soft(.model)
+        online = c.soft(.online)
+        state = c.soft(.state)
+        litter_pct = c.soft(.litter_pct)
+        drawer_pct = c.soft(.drawer_pct)
+        drawer_full = c.soft(.drawer_full)
+        hopper_status = c.soft(.hopper_status)
+        clean_cycles = c.soft(.clean_cycles)
+        at = c.soft(.at)
+        visits = c.soft(.visits)
+        days = c.soft(.days)
+        visits_per_day = c.soft(.visits_per_day)
+        weights = c.soft(.weights)
+    }
+}
+
+struct CatsReport: Codable {
+    var configured: Bool?
+    var rows: Int?
+    var last: Date?
+    var robots: [CatRobot]?
+    var cats: [CatPet]?
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        configured = c.soft(.configured)
+        rows = c.soft(.rows)
+        last = c.soft(.last)
+        robots = c.soft(.robots)
+        cats = c.soft(.cats)
+    }
 }
 
 /// The answer to a set: one row per bulb or plug it touched.

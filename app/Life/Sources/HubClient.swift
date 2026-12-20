@@ -469,6 +469,9 @@ final class HubClient {
         struct Body: Encodable { let which: String; let off: Bool?; let color: String?; let dimming: Int? }
         return try await request("POST", "/api/v1/lights", body: Body(which: which, off: off ? true : nil, color: color, dimming: dimming))
     }
+    /// The litter robots and cats of the hub the cats link reaches, read-only,
+    /// live each time.
+    func cats() async throws -> CatsReport { try await request("GET", "/api/v1/cats", cache: false) }
     func setPlug(_ which: String, on: Bool) async throws -> LightResults {
         struct Body: Encodable { let which: String; let on: Bool }
         return try await request("POST", "/api/v1/plugs", body: Body(which: which, on: on))

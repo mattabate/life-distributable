@@ -289,6 +289,8 @@ func TestLinkAndDoorConfig(t *testing.T) {
 		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true}}, bad: "one link only"},
 		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true, Propose: true}}},
 		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Propose: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Propose: true}}, bad: "propose is already"},
+		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Lights: true, Cats: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k"}}},
+		{links: map[string]config.Link{"home": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Cats: true}, "planner": {URL: "https://hub.tail1234.ts.net:8443", KeyFile: "k", Cats: true}}, bad: "cats is already"},
 		{doors: map[string]config.Door{"sam": {Gen: 1, Since: "2026-11-30", Reaches: "cto"}}},
 		{doors: map[string]config.Door{"sam": {Gen: 0, Since: "2026-11-30", Reaches: "cto"}}, bad: "gen"},
 		{doors: map[string]config.Door{"sam": {Gen: 1, Since: "soon", Reaches: "cto"}}, bad: "since"},
@@ -432,6 +434,74 @@ func TestLightsThroughALink(t *testing.T) {
 	}
 	if w := callAs(s, SessionToken(s.token, th.ID), "POST", "/api/v1/plugs", map[string]any{"which": "Heater", "on": true}); w.Code != 200 {
 		t.Fatal("a plug from a session:", w.Code, w.Body.String())
+	}
+}
+
+// Cats through a link: off with no cats link, then a read of the other hub's
+// guest cats with the link's key and no body, its answer and status passed
+// back; /links marks the link for the Cats card, there is no write, and a
+// session may read them.
+func TestCatsThroughALink(t *testing.T) {
+	s := newTest(t)
+	s.cfg.SessionTokens = true
+	var gotAuth, gotPath, gotMethod, gotBody string
+	status := 200
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotPath, gotMethod = r.Header.Get("Authorization"), r.URL.RequestURI(), r.Method
+		b := new(bytes.Buffer)
+		b.ReadFrom(r.Body)
+		gotBody = b.String()
+		if r.URL.Path != "/api/v1/guest/cats" {
+			w.WriteHeader(404)
+			w.Write([]byte(`{"error":"not found"}`))
+			return
+		}
+		w.WriteHeader(status)
+		if status != 200 {
+			w.Write([]byte(`{"error":"60 an hour"}`))
+			return
+		}
+		w.Write([]byte(`{"configured":true,"rows":12,"robots":[{"serial":"R1-0001","name":"Hall box","model":"R1","online":true,"state":"ready","litter_pct":72,"drawer_pct":40,"clean_cycles":310,"at":"2026-12-20T08:00:00Z"}],"cats":[{"pet":"p1","name":"Mochi","visits":30,"visits_per_day":3,"pounds":9.4,"last_visit":"2026-12-20T07:40:00Z","days":[{"day":"2026-12-20","visits":2}]}]}`))
+	}))
+	defer other.Close()
+	old := linkClient.Transport
+	linkClient.Transport = other.Client().Transport
+	defer func() { linkClient.Transport = old }()
+
+	s.cfg.Links = map[string]config.Link{"home": {Title: "Home", URL: other.URL, KeyFile: "ops/secrets/link-home", Lights: true}}
+	if w := s.do(t, "GET", "/api/v1/cats", nil); w.Code != 404 || gotPath != "" || !strings.Contains(w.Body.String(), "no cats here") {
+		t.Fatal("no cats link:", w.Code, gotPath, w.Body.String())
+	}
+	if w := s.do(t, "GET", "/api/v1/links", nil); strings.Contains(w.Body.String(), `"cats"`) {
+		t.Fatal("no cats flag yet:", w.Body.String())
+	}
+	s.cfg.Links["home"] = config.Link{Title: "Home", URL: other.URL, KeyFile: "ops/secrets/link-home", Lights: true, Cats: true}
+	if w := s.do(t, "GET", "/api/v1/links", nil); !strings.Contains(w.Body.String(), `"cats":true`) {
+		t.Fatal("the cats flag:", w.Body.String())
+	}
+	os.MkdirAll(filepath.Join(s.cfg.Root, "ops", "secrets"), 0o700)
+	os.WriteFile(filepath.Join(s.cfg.Root, "ops", "secrets", "link-home"), []byte("g1.home.abc\n"), 0o600)
+
+	w := s.do(t, "GET", "/api/v1/cats", nil)
+	if w.Code != 200 || gotMethod != "GET" || gotAuth != "Bearer g1.home.abc" || gotPath != "/api/v1/guest/cats" || gotBody != "" ||
+		!strings.Contains(w.Body.String(), `"name":"Mochi"`) || !strings.Contains(w.Body.String(), `"litter_pct":72`) {
+		t.Fatal("read:", w.Code, gotMethod, gotAuth, gotPath, gotBody, w.Body.String())
+	}
+	status = 429
+	if w := s.do(t, "GET", "/api/v1/cats", nil); w.Code != 429 || !strings.Contains(w.Body.String(), "60 an hour") {
+		t.Fatal("their cap passes back:", w.Code, w.Body.String())
+	}
+	gotPath = ""
+	if w := s.do(t, "POST", "/api/v1/cats", map[string]any{"x": 1}); w.Code != 405 || gotPath != "" {
+		t.Fatal("no write:", w.Code, gotPath)
+	}
+
+	// A session may read them, as it may the lights.
+	status = 200
+	var th threads.Thread
+	json.Unmarshal(s.do(t, "POST", "/api/v1/threads", map[string]string{"prompt": "x"}).Body.Bytes(), &th)
+	if w := callAs(s, SessionToken(s.token, th.ID), "GET", "/api/v1/cats", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"Mochi"`) {
+		t.Fatal("from a session:", w.Code, w.Body.String())
 	}
 }
 
