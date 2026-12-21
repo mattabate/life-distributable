@@ -202,7 +202,7 @@ struct StyledText: View {
     private func tableView(_ rows: [[String]], header: Bool, align: [NSTextAlignment]) -> some View {
         let model = tableModel(rows, header: header)
         if model.least <= Self.tableBudget {
-            MdTableGrid(model: model, align: align, rule: color)
+            MdTableGrid(model: model, align: align, rule: color).equatable()
         } else {
             SelectableText(attributed: model.stacked, tint: UIColor(color), chat: chatHook)
         }
@@ -499,18 +499,26 @@ struct ClippedText: View {
     private var clipped: Bool { !open && (full.map(hides) ?? true) }
 
     var body: some View {
-        StyledText(text: text, style: .subheadline, color: .secondary, macSize: 14, reading: true)
+        let whole = StyledText(text: text, style: .subheadline, color: .secondary, macSize: 14, reading: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0; over = hides($0) }
-            .frame(maxHeight: clipped ? clamp : nil, alignment: .top)
-            .clipped()
-            .mask {
-                if clipped {
-                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                } else {
-                    Color.black
+        // Opened, it is plain text again: a mask over a detail many screens
+        // long is drawn off screen on every scroll frame. The branch is on
+        // `open` alone, the owner's tap: on `clipped` a short detail, clipped
+        // until measured, would be built twice each time its row scrolls in.
+        if open {
+            whole
+        } else {
+            whole.frame(maxHeight: clipped ? clamp : nil, alignment: .top)
+                .clipped()
+                .mask {
+                    if clipped {
+                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    } else {
+                        Color.black
+                    }
                 }
-            }
+        }
     }
 }
 
@@ -836,15 +844,27 @@ private extension NSAttributedString {
 /// The grid: cells wrap by words in their own column, a rule under the
 /// header (the text colour) and a faint one between rows, as the console's
 /// `.md-table` (app.css) draws it.
-private struct MdTableGrid: View {
+private struct MdTableGrid: View, Equatable {
     let model: MdTableModel
     let align: [NSTextAlignment]
     let rule: Color
     @Environment(\.openURL) private var openURL
 
+    /// The same table is not rebuilt when the chat around it redraws (a poll,
+    /// a working line's clock): a 100-row one is 500 cells.
+    nonisolated static func == (a: MdTableGrid, b: MdTableGrid) -> Bool {
+        a.table == b.table && a.align == b.align && a.rule == b.rule
+    }
+    private let table: ObjectIdentifier
+
+    init(model: MdTableModel, align: [NSTextAlignment], rule: Color) {
+        self.model = model; self.align = align; self.rule = rule
+        table = ObjectIdentifier(model)
+    }
+
     var body: some View {
         let rows = model.cells.count
-        let grid = MdTableLayout(cols: model.minW.count, minW: model.minW, maxW: model.maxW, align: align) {
+        let grid = MdTableLayout(cols: model.minW.count, minW: model.minW, maxW: model.maxW, align: align, table: table) {
             ForEach(0..<rows, id: \.self) { r in
                 ForEach(0..<model.minW.count, id: \.self) { c in cell(r, c) }
             }
@@ -880,7 +900,23 @@ private struct MdTableLayout: Layout {
     let cols: Int
     let minW: [CGFloat], maxW: [CGFloat]
     let align: [NSTextAlignment]
+    /// The model these cells were made from: the measured rows are its.
+    let table: ObjectIdentifier
     static let pad: CGFloat = 5
+
+    /// Row heights per set of column widths, so a pass that changes nothing
+    /// does not measure every cell again (twice: size, then place). Kept
+    /// across updates on purpose: a cell's height depends only on its model
+    /// (fonts and type size are baked into it) and its column's width.
+    struct Cache {
+        var table: ObjectIdentifier
+        var cells = 0
+        var heights: [[CGFloat]: [CGFloat]] = [:]
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache(table: table, cells: subviews.count) }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        if cache.table != table || cache.cells != subviews.count { cache = makeCache(subviews: subviews) }
+    }
 
     private func widths(_ proposed: CGFloat?) -> [CGFloat] {
         guard let p = proposed, p.isFinite else { return maxW }
@@ -892,23 +928,27 @@ private struct MdTableLayout: Layout {
         return zip(minW, maxW).map { floor($0 + ($1 - $0) * share) }
     }
 
-    private func heights(_ w: [CGFloat], _ s: Subviews) -> [CGFloat] {
+    private func heights(_ w: [CGFloat], _ s: Subviews, _ cache: inout Cache) -> [CGFloat] {
+        if let hit = cache.heights[w] { return hit }
         let rows = cols == 0 ? 0 : s.count / (cols + 1)
-        return (0..<rows).map { r in
+        let hs = (0..<rows).map { r in
             (0..<cols).map { c in s[r * cols + c].sizeThatFits(ProposedViewSize(width: w[c], height: nil)).height }
                 .max().map { ceil($0) + 2 * Self.pad } ?? 0
         }
+        if cache.heights.count > 8 { cache.heights.removeAll() }
+        cache.heights[w] = hs
+        return hs
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let w = widths(proposal.width)
         return CGSize(width: w.reduce(0, +) + MdTableModel.gap * CGFloat(max(cols - 1, 0)),
-                      height: heights(w, subviews).reduce(0, +))
+                      height: heights(w, subviews, &cache).reduce(0, +))
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let w = widths(bounds.width)
-        let hs = heights(w, subviews)
+        let hs = heights(w, subviews, &cache)
         let total = w.reduce(0, +) + MdTableModel.gap * CGFloat(max(cols - 1, 0))
         var y = bounds.minY
         for (r, h) in hs.enumerated() {
