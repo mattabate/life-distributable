@@ -2447,3 +2447,8 @@ Entry format:
 - For: everyone (phone and desktop app)
 - Fix: A chat card holding a big table (a 100-row one is 500 cells) scrolled slowly and in jumps, worst with its detail opened. Three causes: every redraw of the chat around it (a poll, a working line's clock) rebuilt the whole table; each layout pass measured every cell twice, once to size and once to place; and an opened detail still wore the fade mask of a clipped one, drawn off screen on every scroll frame. A table is now rebuilt only when its text, alignment or colour changes, its row heights are kept per set of column widths, and an opened detail is plain text with no mask. Nothing looks different.
 - How: same merge as add-0008, then `make check` and `make ship`. By hand: `app/Life/Sources/StyledText.swift` (`tableView`, `ClippedText.body`, `MdTableGrid` as `Equatable`, `MdTableLayout.Cache`, `heights`).
+
+## add-0406 · 2026-12-22 · A table with a link in it still selects and copies
+- For: everyone (phone and desktop app)
+- Fix: One link anywhere in a chat table switched text selection off for the whole table, so a name in another row could not be highlighted or copied. Selection is now decided per cell: a cell with no link in it selects and copies as before, and only a cell that holds a link stays unselectable (selectable text on the Mac answers a click a line above the drawn link). A tap on a link still opens it.
+- How: same merge as add-0008, then `make check` and `make ship`. By hand: `app/Life/Sources/StyledText.swift` (`MdTableModel.plain` in place of `hasLinks`, `MdTableGrid.body`, `cell`), `app/LifeTests/MarkdownTableTests.swift` (`testTableSelectsPerCell`).

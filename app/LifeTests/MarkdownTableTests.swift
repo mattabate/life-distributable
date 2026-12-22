@@ -2,6 +2,7 @@
 // (otherwise a table comes out on the console as paragraphs of
 // "| Date | Buy |"). ui.js mdTableRow/mdTableSep carry the same rules; these
 // pin the phone's parser to them.
+import UIKit
 import XCTest
 @testable import Life
 
@@ -155,5 +156,20 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertEqual(mdSegments("- [ ] a"), [.text("- [ ] a")])
         XCTAssertTrue(hasTicks("Steps:\n- [ ] a"))
         XCTAssertFalse(hasTicks("see a[x] and [ ] here"))
+    }
+
+    /// One link in a table leaves every cell with no link selectable, and a
+    /// cell whose links all go one place is one tap target.
+    @MainActor func testTableSelectsPerCell() {
+        let link = { (s: String, u: String) in NSAttributedString(string: s, attributes: [.link: URL(string: u)!]) }
+        let two = NSMutableAttributedString(attributedString: link("a", "https://x.test/a"))
+        two.append(link("b", "https://x.test/b"))
+        let same = NSMutableAttributedString(attributedString: link("a", "https://x.test/a"))
+        same.append(NSAttributedString(string: " and "))
+        same.append(link("again", "https://x.test/a"))
+        let m = MdTableModel(cells: [[NSAttributedString(string: "Sam"), link("doc", "https://x.test/doc"), two, same]],
+                             header: false, stacked: NSAttributedString())
+        XCTAssertEqual(m.plain, [[true, false, false, false]])
+        XCTAssertEqual(m.links[0].map { $0?.absoluteString }, [nil, "https://x.test/doc", nil, "https://x.test/a"])
     }
 }
