@@ -772,7 +772,7 @@ final class MdTableModel {
         maxW = (0..<cols).map { c in ns.map { width($0[c]) }.max() ?? 0 }
         let sole = ns.map { $0.map(MdTableModel.soleLink) }
         links = sole
-        hasLinks = ns.contains { $0.contains { MdTableModel.linkCount($0) > 0 } }
+        plain = ns.map { $0.map { MdTableModel.linkCount($0) == 0 } }
         cells = zip(ns, sole).map { row, s in zip(row, s).map { MdTableModel.swiftUI($0, keepLink: $1 == nil) } }
         self.header = header
         self.stacked = stacked
@@ -781,9 +781,10 @@ final class MdTableModel {
     /// A cell whose links all go one place: the whole cell is that link, so a
     /// tap anywhere in it opens the link, like a hyperlink in an email.
     let links: [[URL?]]
-    /// Any link at all: such a table is not selectable, since selectable
-    /// text on the Mac answers a click a line above the drawn link.
-    let hasLinks: Bool
+    /// A cell with no link in it: only such a cell is selectable, since
+    /// selectable text on the Mac answers a click a line above the drawn
+    /// link. The rest of a table with a link still selects and copies.
+    let plain: [[Bool]]
 
     private static func url(_ v: Any?) -> URL? {
         if let u = v as? URL { return u }
@@ -872,7 +873,7 @@ private struct MdTableGrid: View, Equatable {
                 Rectangle().fill(r == rows - 1 ? .clear : model.header && r == 0 ? rule.opacity(0.7) : rule.opacity(0.15))
             }
         }
-        if model.hasLinks { grid } else { grid.textSelection(.enabled) }
+        grid
     }
 
     @ViewBuilder private func cell(_ r: Int, _ c: Int) -> some View {
@@ -885,6 +886,8 @@ private struct MdTableGrid: View, Equatable {
                        alignment: a == .right ? .topTrailing : a == .center ? .top : .topLeading)
                 .contentShape(Rectangle().inset(by: -MdTableLayout.pad))
                 .onTapGesture { openURL(u) }
+        } else if model.plain[r][c] {
+            text.textSelection(.enabled)
         } else {
             text
         }
