@@ -67,7 +67,8 @@ rotate() {
 # npm-installed claude needs its node next to it). keepawake: caffeinate -s,
 # no idle sleep while on AC power, so the hub and its sessions stay reachable
 # (on battery the Mac sleeps normally; no sudo, unlike pmset). renewcert:
-# Tailscale certs last ~90 days, so renew-cert.sh runs on the 1st at 04:00.
+# Tailscale certs last ~90 days, so renew-cert.sh runs every Monday at 04:00
+# and asks for one good for 30 more days.
 # backup: backup.sh nightly at 03:30, loaded separately once restic.env exists.
 agent_body() { # $1 = label; the <dict> entries after Label
   case "$1" in
@@ -98,7 +99,7 @@ EOF
   <key>ProgramArguments</key>
   <array><string>$ROOT/ops/renew-cert.sh</string></array>
   <key>StartCalendarInterval</key>
-  <dict><key>Day</key><integer>1</integer><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
+  <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
   <key>StandardOutPath</key><string>$ROOT/ops/logs/renew-cert.log</string>
   <key>StandardErrorPath</key><string>$ROOT/ops/logs/renew-cert.log</string>
 EOF
@@ -202,7 +203,7 @@ daemon_check() {
 # Linux: the same jobs as systemd user units. life-hub.service is the hub
 # (restarted on crash; KillMode=process so a restart leaves the sessions'
 # tmux server and running actions alone, as launchd does); the timers run
-# renew-cert.sh on the 1st at 04:00 and backup.sh nightly at 03:30. No
+# renew-cert.sh every Monday at 04:00 and backup.sh nightly at 03:30. No
 # keep-awake unit: SETUP.md turns off suspend instead. The units start at
 # boot and outlive a logout only with `loginctl enable-linger`.
 UNITS=~/.config/systemd/user
@@ -244,7 +245,7 @@ StandardError=append:$ROOT/ops/logs/$job.log
 EOF
     ;;
     life-renewcert.timer|life-backup.timer)
-      local when='*-*-01 04:00:00'; [[ $1 == life-backup.timer ]] && when='*-*-* 03:30:00'
+      local when='Mon *-*-* 04:00:00'; [[ $1 == life-backup.timer ]] && when='*-*-* 03:30:00'
       cat <<EOF
 [Unit]
 Description=life ${1%.timer} schedule

@@ -26,7 +26,11 @@ HOST=${HOST%%:*} # hub.json cert_file/key_file must name secrets/<HOST>.crt|.key
 TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
 command -v tailscale >/dev/null && TS=tailscale
 echo "$(date -Iseconds) renewing cert for $HOST"
-"$TS" cert --cert-file "secrets/$HOST.crt" --key-file "secrets/$HOST.key" "$HOST"
+# --min-validity: left alone, Tailscale re-mints only late in the cert's life
+# and a run before that answers "unchanged", so the hub's 21-day ask could be
+# up with nothing failed. Weekly at 30 days, a working run never leaves under
+# 23 (hub/cmd/hub/cert_test.go holds the two together).
+"$TS" cert --min-validity 720h --cert-file "secrets/$HOST.crt" --key-file "secrets/$HOST.key" "$HOST"
 chmod 600 "secrets/$HOST.key"
 # hub.sh restart, not a bare kickstart: it waits for approved actions still
 # running (a kickstart kills them mid-run and they come back "uncertain")
