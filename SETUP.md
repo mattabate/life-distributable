@@ -198,7 +198,7 @@ over Tailscale, which only their own devices can join.
 2. `ops/py.sh setup.py hub --owner <Name> --usage yes|no --surfaces <their answer from step 0>`
    writes `ops/hub.json` from Tailscale and the `claude` on PATH.
 3. `ops/renew-cert.sh` mints the HTTPS certificate for this Mac's tailnet
-   name into `ops/secrets/` (a launchd job renews it monthly).
+   name into `ops/secrets/` (a launchd job renews it weekly).
 4. `make check` builds and tests the hub and console. If Xcode is still
    downloading, run `make test pylint build` now and the full `make check`
    in step 7.
@@ -456,7 +456,7 @@ steps 0 to 10 with these changes:
    `~/.claude/.credentials.json` on Linux and the hub reads the plan usage
    from there. `make check` builds and tests the hub and console only.
    `ops/hub.sh install` writes systemd user units in
-   `~/.config/systemd/user` (the hub, and the monthly certificate timer) and
+   `~/.config/systemd/user` (the hub, and the weekly certificate timer) and
    starts the hub; `ops/hub.sh install-backup` adds the nightly backup timer.
    Run `sudo loginctl enable-linger $USER` once, so the hub starts at boot
    and keeps running after they log out. `ops/hub.sh status`, `restart`,
@@ -539,7 +539,7 @@ What it costs: a daemon has no login session, so
   sign-in.
 
 Tailscale must also be up with this user signed out: another user signed in
-with Tailscale running, or Tailscale's system daemon. The monthly cert
+with Tailscale running, or Tailscale's system daemon. The weekly cert
 renewal may not reach the Tailscale app while this user is signed out; the
 hub asks 21 days before the cert runs out, and `bash ops/renew-cert.sh` in a
 Terminal renews it. The owner types these

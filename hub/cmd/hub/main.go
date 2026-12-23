@@ -544,7 +544,7 @@ func main() {
 	// ask (per cert, by its dated title) on the idle "hub" thread, where the
 	// hub's own asks go (cert.go, life-distributable#64).
 	ck.Every("cert", 24*time.Hour, true, func() error {
-		title, detail, due, err := certAsk(cfg.CertFile, time.Now())
+		title, detail, due, err := certAsk(cfg.CertFile, cfg.OpsPath("logs", "renew-cert.log"), time.Now())
 		if err != nil || !due {
 			return err
 		}
