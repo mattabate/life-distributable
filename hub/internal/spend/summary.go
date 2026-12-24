@@ -2,6 +2,7 @@ package spend
 
 import (
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -25,20 +26,49 @@ type Bucket struct {
 // MixSeries on the phone). A model's slot is a property of the MODEL, never
 // of its rank in the window, so changing the range never repaints a bar
 // (dataviz: colour follows the entity). Longest prefix wins, like pricing.go,
-// so a dated or `[1m]` variant lands on its family's slot; anything past the
-// eight, or unlisted, draws grey.
+// so a dated or `[1m]` variant lands on its family's slot.
+//
+// The list is where a model draws when nothing else wants the slot. It is
+// not the whole answer, because eight fixed ids cannot hold every generation
+// an owner's history may carry (Sonnet 5.6 lost "claude-sonnet-5" to 5.5 and
+// drew grey, and so did the helper Haiku 5.5, which had no line). So
+// paletteFor has a second pass: a model left without a slot takes an empty
+// one. Only what is past the eight draws grey.
 var palette = []string{
 	"claude-opus-5-5", "claude-fable-5-1", "claude-fable-5", "claude-sonnet-5",
 	"claude-haiku-4-5", "claude-opus-5", "claude-mythos-5-1", "claude-mythos-5",
 }
 
-// paletteFor maps the models seen in a window onto the slots: index = slot,
-// value = the model key as the buckets spell it ("" for an empty slot). Two
-// keys on one slot (a dated variant beside the bare id) keep the first.
+// variantRe: the tail that makes an id a variant of another (a date, `[1m]`).
+var variantRe = regexp.MustCompile(`(-\d{8})?(\[[^\]]*\])?$`)
+
+// paletteFor maps the models seen in history onto the slots: index = slot,
+// value = the model key as the buckets spell it ("" for an empty slot). The
+// clients match the exact key, so one slot holds one model.
+//
+// Pass 1, the list: each model asks for its longest prefix's slot, and of two
+// that ask for one the first by name keeps it (the bare id before its dated
+// variant, the older generation before the newer, so a bar already drawn
+// keeps its colour when a newer model arrives). Pass 2: every model still
+// without a slot takes the highest empty one, by name (from the far end,
+// where the list's own ids are the rarest). A variant whose plain id holds a
+// slot stays grey instead: the same model in a second colour would spend one
+// of eight for nothing.
+//
+// Names, not first-seen dates, order both passes: transcripts are pruned, so
+// a first-seen date moves and a name does not. A pass-2 slot can still move
+// when the set of models in history changes; an id the list names itself
+// never moves.
 func paletteFor(models []string) []string {
 	out := make([]string, len(palette))
+	models = append([]string(nil), models...)
 	sort.Strings(models)
-	for _, m := range models {
+	held := map[string]bool{}
+	var rest []string
+	for i, m := range models {
+		if i > 0 && models[i-1] == m {
+			continue // a repeated id is one model
+		}
 		best, bestLen := -1, 0
 		for i, p := range palette {
 			if strings.HasPrefix(m, p) && len(p) > bestLen {
@@ -46,8 +76,23 @@ func paletteFor(models []string) []string {
 			}
 		}
 		if best >= 0 && out[best] == "" {
-			out[best] = m
+			out[best], held[m] = m, true
+			continue
 		}
+		rest = append(rest, m)
+	}
+	free := len(out) - 1
+	for _, m := range rest {
+		if base := variantRe.ReplaceAllString(m, ""); base != m && held[base] {
+			continue
+		}
+		for free >= 0 && out[free] != "" {
+			free--
+		}
+		if free < 0 {
+			break
+		}
+		out[free], held[m] = m, true
 	}
 	return out
 }

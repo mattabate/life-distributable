@@ -54,7 +54,10 @@ dearest first (2026-09-17: the day chart is a stacked bar, the split is its tool
 colour-slot order for that stack: `palette[i]` is the model key drawn in series colour i
 (console `--s1…--s8`, phone `MixSeries`), `""` for an unused slot; a slot belongs to the
 MODEL (spend/summary.go `palette`), never to its rank, so changing the range never repaints
-a bar; it covers every model in `history`. Models past the eight draw grey.
+a bar; it covers every model in `history`. A model the hub's list does not name, or
+one that lost its family's slot to an older generation, takes an empty slot
+(by name, so that slot can move when the set of models in `history` changes);
+a dated or `[1m]` variant beside its plain id, and models past the eight, draw grey.
 `by_trigger` / `jobs` (2026-08-26) are the hub's own split of the same window, from what its
 runs reported: thread turns keyed by what woke them (`message` = the owner, `checkin` = schedule,
 `decision` = an approval; `messages` = turns, in-flight turns counted at their live estimate)

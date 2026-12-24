@@ -103,6 +103,90 @@ func TestSummaryDayModelsAndPalette(t *testing.T) {
 	}
 }
 
+// The slots hold for any owner's history: a model the list does not name, or
+// one that lost its family's slot to an older generation, takes an empty slot
+// instead of grey, and a bar already drawn keeps its colour when a newer
+// model arrives.
+func TestPaletteForAnyHistory(t *testing.T) {
+	slots := func(models ...string) map[string]int {
+		in := append([]string(nil), models...)
+		got := paletteFor(models)
+		for i := range in {
+			if in[i] != models[i] {
+				t.Fatalf("paletteFor reordered its argument: %q", models)
+			}
+		}
+		at := map[string]int{}
+		for i, m := range got {
+			if m == "" {
+				continue
+			}
+			if _, twice := at[m]; twice {
+				t.Fatalf("%s holds two slots: %q", m, got)
+			}
+			at[m] = i
+		}
+		return at
+	}
+	want := func(name string, at map[string]int, pairs map[string]int) {
+		t.Helper()
+		for m, i := range pairs {
+			if got, ok := at[m]; i < 0 && ok || i >= 0 && (!ok || got != i) {
+				t.Fatalf("%s: %s want slot %d (-1 = grey), got %v", name, m, i, at)
+			}
+		}
+	}
+	// A full history: eight models, eight colours, and the six that had a
+	// colour before keep it.
+	full := []string{"claude-fable-5-1", "claude-fable-5-2", "claude-haiku-4-5-20251001", "claude-haiku-5-5",
+		"claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6"}
+	want("full", slots(full...), map[string]int{"claude-opus-5-5": 0, "claude-fable-5-1": 1, "claude-fable-5-2": 2,
+		"claude-sonnet-5-5": 3, "claude-haiku-4-5-20251001": 4, "claude-opus-5-6": 5, "claude-sonnet-5-6": 6, "claude-haiku-5-5": 7})
+	// An owner with Opus 5 history: those bars keep slot 5 when Opus 5.6
+	// arrives, 5.6 gets a colour of its own, and the dated Opus 5 stays grey
+	// beside the bare id as before.
+	before := slots("claude-opus-5", "claude-opus-5-20260601", "claude-sonnet-5")
+	after := slots("claude-opus-5", "claude-opus-5-20260601", "claude-sonnet-5", "claude-opus-5-6", "claude-sonnet-5-6")
+	want("opus 5 before", before, map[string]int{"claude-opus-5": 5, "claude-sonnet-5": 3, "claude-opus-5-20260601": -1})
+	want("opus 5 after", after, map[string]int{"claude-opus-5": 5, "claude-sonnet-5": 3, "claude-opus-5-20260601": -1})
+	if _, ok := after["claude-opus-5-6"]; !ok {
+		t.Fatalf("opus 5.6 beside opus 5 is grey: %v", after)
+	}
+	if _, ok := after["claude-sonnet-5-6"]; !ok {
+		t.Fatalf("sonnet 5.6 beside sonnet 5 is grey: %v", after)
+	}
+	// Both Mythos ids, and a `[1m]` variant beside its plain id.
+	want("mythos", slots("claude-mythos-5", "claude-mythos-5-1", "claude-fable-5-1", "claude-fable-5-1[1m]"),
+		map[string]int{"claude-mythos-5-1": 6, "claude-mythos-5": 7, "claude-fable-5-1": 1, "claude-fable-5-1[1m]": -1})
+	// The whole ladder and the helper in ONE call, beside the 5.6 ids: every
+	// one has a slot and no two share.
+	all := append([]string{HelperModel, "claude-opus-5-6", "claude-sonnet-5-6"}, DefaultLadder...)
+	at := slots(all...)
+	for _, m := range all {
+		if _, ok := at[m]; !ok {
+			t.Fatalf("%s has no colour slot beside the rest: %v", m, at)
+		}
+	}
+	// Past the eight: grey, never a panic or a stolen slot.
+	nine := append([]string{"zeta-1"}, full...)
+	if at := slots(nine...); len(at) != 8 || at["claude-opus-5-5"] != 0 {
+		t.Fatalf("nine models: %v", at)
+	}
+	if _, ok := slots(nine...)["zeta-1"]; ok {
+		t.Fatal("the ninth model took a slot")
+	}
+	// A repeated id is one model: one slot, not two.
+	n := 0
+	for _, m := range paletteFor([]string{HelperModel, HelperModel}) {
+		if m == HelperModel {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("a repeated id holds %d slots, want 1", n)
+	}
+}
+
 // The day chart is all-time: `history` holds every day
 // since the first transcript whatever the window, each with its split by
 // model, and the palette names a model seen only before the window so its
