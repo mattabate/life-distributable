@@ -143,7 +143,10 @@ func TestDropReachesOnlyTheRole(t *testing.T) {
 // Past 30 drops an hour, 429: a leaked key cannot keep a session busy all night.
 func TestDropMeterCaps(t *testing.T) {
 	var m dropMeter
-	now := time.Now()
+	// Noon, not time.Now(): the day's bytes start over at midnight, so the
+	// last check failed when the test ran in the minute from 22:58 to 22:59
+	// (61 minutes on was still today, 62 was tomorrow).
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.Local)
 	for i := 0; i < dropsPerHour; i++ {
 		if err := m.take(now); err != nil {
 			t.Fatal(i, err)
