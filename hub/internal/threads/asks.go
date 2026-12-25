@@ -420,10 +420,10 @@ var (
 // ErrNoSuchBox: the n-th tick box is past the card's last one.
 var ErrNoSuchBox = errors.New("no such tick box")
 
-// TickDetail sets the n-th (0-based) tick box in detail, counting only box
-// lines outside code fences, to [x] (on) or [ ].
-func TickDetail(detail string, n int, on bool) (string, error) {
-	lines, fence, seen := strings.Split(detail, "\n"), "", 0
+// boxLines walks the tick-box lines outside code fences, in the order the
+// surfaces number them, and stops when visit answers false.
+func boxLines(lines []string, visit func(i int) bool) {
+	fence := ""
 	for i, l := range lines {
 		if fence != "" {
 			if t := strings.TrimSpace(l); strings.HasPrefix(t, fence) && strings.Trim(t, "`") == "" {
@@ -435,20 +435,79 @@ func TickDetail(detail string, n int, on bool) (string, error) {
 			fence = m[1]
 			continue
 		}
-		if !tickBox.MatchString(l) {
-			continue
+		if tickBox.MatchString(l) && !visit(i) {
+			return
 		}
-		if seen == n {
-			mark := " "
-			if on {
-				mark = "x"
-			}
-			lines[i] = tickBox.ReplaceAllString(l, "${1}"+mark+"${2}")
-			return strings.Join(lines, "\n"), nil
-		}
-		seen++
 	}
-	return "", ErrNoSuchBox
+}
+
+// TickDetail sets the n-th (0-based) tick box in detail, counting only box
+// lines outside code fences, to [x] (on) or [ ].
+func TickDetail(detail string, n int, on bool) (string, error) {
+	lines, seen, found := strings.Split(detail, "\n"), 0, false
+	boxLines(lines, func(i int) bool {
+		if seen != n {
+			seen++
+			return true
+		}
+		mark := " "
+		if on {
+			mark = "x"
+		}
+		lines[i] = tickBox.ReplaceAllString(lines[i], "${1}"+mark+"${2}")
+		found = true
+		return false
+	})
+	if !found {
+		return "", ErrNoSuchBox
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// tickedMax is how much of one ticked line a session is shown: enough to
+// know which box it is, the card holds the rest.
+const tickedMax = 140
+
+// Ticked lists the words of the boxes ticked in detail, by TickDetail's
+// counting, and how many boxes there are in all. A line loses its bold marks
+// and is cut to its first tickedMax characters.
+func Ticked(detail string) (ticked []string, boxes int) {
+	lines := strings.Split(ListifyDetail(detail), "\n")
+	boxLines(lines, func(i int) bool {
+		boxes++
+		m := tickBox.FindStringSubmatch(lines[i])
+		if lines[i][len(m[1])] == ' ' {
+			return true
+		}
+		s := strings.TrimSpace(strings.ReplaceAll(strings.TrimPrefix(m[2], "]"), "**", ""))
+		if r := []rune(s); len(r) > tickedMax {
+			s = strings.TrimSpace(string(r[:tickedMax])) + "…"
+		}
+		ticked = append(ticked, s)
+		return true
+	})
+	return ticked, boxes
+}
+
+// tickedLine is the sentence a session reads about a decision card's boxes
+// when the owner answers it ("" = the card has none): on a decision card the
+// boxes are the answer, a form the owner fills in and sends. It says what is
+// ticked, not who ticked it: a card can be raised with a box already on.
+func tickedLine(a Ask) string {
+	if a.Kind != "decision" {
+		return ""
+	}
+	ticked, boxes := Ticked(a.Detail)
+	switch {
+	case boxes == 0:
+		return ""
+	case len(ticked) == 0:
+		return fmt.Sprintf(" None of its %d boxes is ticked.", boxes)
+	}
+	for i, s := range ticked {
+		ticked[i] = strconv.Quote(s)
+	}
+	return fmt.Sprintf(" %d of its %d boxes are ticked, and those are the picks: %s.", len(ticked), boxes, strings.Join(ticked, "; "))
 }
 
 // TickAsk ticks or unticks one box in an open card's steps: the owner ticks

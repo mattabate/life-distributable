@@ -351,6 +351,8 @@ test('md: tick boxes, and bullets indented under a step sit inside it', () => {
   assert.match(h, /<\/ul><\/li><\/ol>$/);
   // An open card's boxes are the owner's to tick; the count runs in written order.
   assert.match(md(d, { tick: 'ask-1' }), /data-n="1" onchange="tickAsk\('ask-1',1,this\)"/);
+  // A decision card's boxes are choices: `pick`, so a ticked one is not struck.
+  assert.match(md('- [x] **1. Loops.** Why', { form: true }), /<li class="tick pick on"><label><input type="checkbox" data-n="0" checked disabled><span><strong>1. Loops.<\/strong> Why</);
   assert.equal(md('- [ ] a\n- b'), '<ul><li class="tick"><label><input type="checkbox" data-n="0" disabled><span>a</span></label></li><li>b</li></ul>');
   // "- [ ] " with only its trailing space is a box on the hub, so it is box 0
   // here too and the next one stays box 1.

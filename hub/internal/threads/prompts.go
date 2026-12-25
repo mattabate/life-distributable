@@ -1032,8 +1032,8 @@ func (m *Manager) refHeader(ref, outcome, msgKind string) string {
 		case "wont":
 			verdict = "marked it WON'T DO — they are not going to do this; drop it or find another way"
 		}
-		return fmt.Sprintf("[The owner responded to ONE ask — %s %q (%s) — and %s. This says nothing about any other ask on this thread: judge each of those on its own and leave open anything their words do not resolve. Anything below is theirs; act on it.]\n",
-			a.ID, a.Title, a.Kind, verdict)
+		return fmt.Sprintf("[The owner responded to ONE ask — %s %q (%s) — and %s.%s This says nothing about any other ask on this thread: judge each of those on its own and leave open anything their words do not resolve. Anything below is theirs; act on it.]\n",
+			a.ID, a.Title, a.Kind, verdict, tickedLine(a))
 	case "action":
 		verdict := "APPROVED"
 		if outcome == "denied" {

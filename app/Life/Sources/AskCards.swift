@@ -123,6 +123,7 @@ struct AskCard: View {
         // session sees where they are; ticking them all closes nothing. None
         // where the link lines were taken out: the hub counts boxes on those too.
         .environment(\.tickHook, closed || a.detailWithoutLinks != a.detail ? nil : TickHook { [hub, id = a.id] (n: Int, on: Bool) in try await hub.tickAsk(id, n: n, on: on) })
+        .environment(\.tickForm, a.kind == "decision")
         .contextMenu {
             if !closed { Button { respond("") } label: { Label("Respond", systemImage: "arrowshape.turn.up.left") } }
             if !closed, a.kind == "read" {

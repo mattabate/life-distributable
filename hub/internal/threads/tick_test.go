@@ -75,3 +75,45 @@ func TestTickAskOnARewordedParagraph(t *testing.T) {
 		t.Fatalf("tick on a reworded card: %q %v", got.Detail, err)
 	}
 }
+
+// A decision card's boxes are the owner's answer: the header the session gets
+// when they answer names the ones they ticked, by the same counting the tick
+// used, so a box inside a fence is not one.
+func TestRefHeaderSaysWhatTheyTicked(t *testing.T) {
+	m, _, _ := setup(t)
+	th, _ := m.Create("Trip", "life", "", "Places.", "", "", nil)
+	detail := "Tick every one you want.\n\n- [ ] **1. The coast.** Two days.\n- [ ] **2. The hills.** " + strings.Repeat("long ", 60) + "\n```\n- [x] in a fence\n```\n- [ ] 3. The lake"
+	a, err := m.AddAsk(th.ID, "", "Pick the places", detail, "decision", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := m.refHeader("ask:"+a.ID, "done", "decision"); !strings.Contains(h, "None of its 3 boxes is ticked.") {
+		t.Fatal(h)
+	}
+	for _, n := range []int{0, 1} {
+		if _, err := m.TickAsk(a.ID, n, true, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := m.refHeader("ask:"+a.ID, "done", "decision")
+	// The long line is cut at tickedMax and ends in an ellipsis.
+	if !strings.Contains(h, `2 of its 3 boxes are ticked, and those are the picks: "1. The coast. Two days."; "2. The hills. long`) ||
+		!strings.Contains(h, `…".`) || strings.Count(h, "long ") > tickedMax/5 ||
+		strings.Contains(h, "in a fence") || strings.Contains(h, "The lake") {
+		t.Fatal(h)
+	}
+	// Steps ticked off along the way are progress, not an answer; no boxes, no line.
+	p, err := m.AddAsk(th.ID, "", "Copy the settings", "- [x] one", "physical", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := m.AddAsk(th.ID, "", "Pick a date", "Friday or Monday?", "decision", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{p.ID, q.ID} {
+		if h := m.refHeader("ask:"+id, "done", "decision"); strings.Contains(h, "ticked") {
+			t.Fatal(h)
+		}
+	}
+}
