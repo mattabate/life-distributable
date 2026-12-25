@@ -67,13 +67,39 @@ async function recsPage(view) {
     const list = every.filter(r => r.open);
     if (paint(view, `<div class="pane wide rec-col">
       <h2 style="margin:0 0 12px">Recommendations</h2>
-      ${list.map(recCard).join('') || emptyHTML('Nothing open.')}
+      ${recListHTML(list) || emptyHTML('Nothing open.')}
       ${st && st.unscored_due?.length ? `<div class="small muted" style="margin-top:10px">${st.unscored_due.length} accepted rec${st.unscored_due.length === 1 ? '' : 's'} due to be scored</div>` : ''}
       ${every.length ? `<a class="all-link" href="#/recs/all"><span>All recommendations</span><span class="muted">${every.length}</span></a>` : ''}
     </div>`)) wireRecNotes(view);
   };
   setRedraw(() => draw(true), view);
   await draw();
+}
+
+// THE NAMES, STACKED. The Recs page is short-term storage for things the
+// owner is putting off, so each open rec is one line: its name, whose it is,
+// its dates and the cost. A click on a line unfolds that one's whole card
+// (recCard: why, Accept · Decline · Reply and the box) in its place, a click
+// on its title folds it back; one is open at a time, none until they click,
+// and the one they opened stays open while the console is. A click with a
+// modifier key is the browser's (a new tab on the rec's own page).
+let recOpenId = '';
+function recListHTML(list) {
+  if (!list.length) return '';
+  return `<div class="rec-lines">${list.map(r => r.id === recOpenId ? recCard(r) : recLine(r)).join('')}</div>`;
+}
+function recLine(r) {
+  return `<a class="rec-line" href="#/recs/${esc(r.id)}" onclick="return recUnfold('${escJS(r.id)}', event)">
+    <strong>${mdInline(r.title, false)}</strong>
+    <span class="rec-line-r small muted">${recWho(r)}${recRunning(r)}${recDates(r)}<span>${costLabel(r)}</span></span>
+  </a>`;
+}
+// Fold or unfold one; the page redraws from the hub, as after a decision.
+function recUnfold(id, ev) {
+  if (ev && (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)) return true;
+  recOpenId = recOpenId === id ? '' : id;
+  if (route.redraw) pageRedraw(); else render();
+  return false;
 }
 
 // No domain picker on either page (the desktop dropped it 2026-10-08: "the
@@ -160,7 +186,7 @@ function recCard(r) {
   return `<div class="card rec" id="rec-${esc(r.id)}">
     <div class="rec-head">
       <div class="spread">
-        <strong><a href="#/recs/${esc(r.id)}" style="color:inherit;text-decoration:none">${mdInline(r.title, false)}</a></strong>
+        <strong><a href="#/recs/${esc(r.id)}" style="color:inherit;text-decoration:none"${r.id === recOpenId ? ` title="Fold it back to its name" onclick="return recUnfold('${escJS(r.id)}', event)"` : ''}>${mdInline(r.title, false)}</a></strong>
         <span class="small" style="white-space:nowrap">${costLabel(r)}</span>
       </div>
       <div class="row small muted" style="flex-wrap:wrap;gap:8px;margin-top:8px">

@@ -1,9 +1,11 @@
-# Console: Recommendations — track record, list, and one rec's detail page.
+# Console: Recommendations: the list, one rec unfolded, and its detail page.
 #   make browse FLOW=ops/flows/recs.txt
 # Steps: ops/browse.js (header). Pictures land in ops/logs/web/browse/.
 goto #/recs
 shot recs
-click text=Track record
-shot recs-record
+# Each open rec is its name on one line: a click unfolds that one's whole
+# card in place, and its details link is inside.
+click .rec-line
+shot rec-unfolded
 click text=details ›
 shot rec-detail

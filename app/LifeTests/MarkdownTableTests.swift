@@ -156,6 +156,12 @@ final class MarkdownTableTests: XCTestCase {
         XCTAssertEqual(mdSegments("- [ ] a"), [.text("- [ ] a")])
         XCTAssertTrue(hasTicks("Steps:\n- [ ] a"))
         XCTAssertFalse(hasTicks("see a[x] and [ ] here"))
+        // A ticked step's line is drawn over the styled words, so bold stays bold.
+        let bold = UIFont.boldSystemFont(ofSize: 13)
+        let struck = TickRow.greyed(NSAttributedString(string: "1. Loops.", attributes: [.font: bold]))
+        XCTAssertEqual(struck.string, "1. Loops.")
+        XCTAssertEqual(struck.attribute(.font, at: 0, effectiveRange: nil) as? UIFont, bold)
+        XCTAssertEqual(struck.attribute(.strikethroughStyle, at: 0, effectiveRange: nil) as? Int, NSUnderlineStyle.single.rawValue)
     }
 
     /// One link in a table leaves every cell with no link selectable, and a

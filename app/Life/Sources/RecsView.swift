@@ -36,6 +36,9 @@ struct RecsView: View {
     /// A rec id tapped in a card's text (Refs.swift) opens that rec's page.
     @Environment(RefNav.self) private var nav
     @State private var openRec: Rec?
+    /// The one rec unfolded to its whole card on the desktop; the rest are
+    /// their names, one line each.
+    @State private var unfolded: String?
 
     static let domains = ["", "money", "health", "audience", "tools", "home", "other"]
 
@@ -66,9 +69,15 @@ struct RecsView: View {
                         if list.loaded { Text("Nothing open.").foregroundStyle(Web.muted) } else { ProgressView() }
                     }.frame(maxWidth: .infinity).padding(.vertical, 30)
                 }
-                ForEach(recs) { r in
-                    MacRecCard(rec: r, open: { openRec = r }, done: { await load() })
-                        .id(r.id)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(recs) { r in
+                        if unfolded == r.id {
+                            MacRecCard(rec: r, open: { openRec = r }, done: { await load() }, fold: { unfolded = nil })
+                                .padding(.vertical, 6).id(r.id)
+                        } else {
+                            MacRecLine(rec: r) { unfolded = r.id }.id(r.id)
+                        }
+                    }
                 }
                 if !every.isEmpty {
                     Button { showAll = true } label: {
@@ -830,6 +839,37 @@ struct MacRecPills: View {
 /// wide window does not stretch a line edge to edge.
 enum MacRecLayout { static let column: CGFloat = 860 }
 
+/// One open rec folded to a line, the console's `.rec-line`: its name, then
+/// whose it is, running, its dates and the cost. A click unfolds its card.
+struct MacRecLine: View {
+    let rec: Rec
+    let unfold: () -> Void
+    var body: some View {
+        Button(action: unfold) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(md(rec.title)).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Web.fg).lineLimit(1)
+                Spacer(minLength: 14)
+                HStack(alignment: .center, spacing: 8) {
+                    if let who = rec.owner { Text(who).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Web.fg) }
+                    if rec.thread_running == true {
+                        HStack(spacing: 6) { LiveDot(color: Web.accent); Text("running") }
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Web.accent)
+                    }
+                    if !recDates(rec).isEmpty { Text(recDates(rec)).foregroundStyle(recDatesColor(rec) ?? Web.muted) }
+                    Text(rec.costLabel).monospacedDigit()
+                }
+                .font(.system(size: 12.5)).foregroundStyle(Web.muted).lineLimit(1).fixedSize()
+            }
+            .padding(.horizontal, 16).padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Web.panel, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Web.line, lineWidth: 1) }
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// One open rec: bold title and its cost, the pill line with "its chat ›"
 /// and "details ›" at its end, why in two lines, then its chat bar
 /// (MacRecReplyBox). A decided rec's note sits where the bar would.
@@ -840,13 +880,15 @@ struct MacRecCard: View {
     let rec: Rec
     let open: () -> Void
     let done: () async -> Void
+    /// On the Recs page the title folds the card back to its name.
+    var fold: (() -> Void)? = nil
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
-                    Button(action: open) {
+                    Button(action: fold ?? open) {
                         Text(md(rec.title)).font(.system(size: 15.5, weight: .semibold)).multilineTextAlignment(.leading)
                     }.buttonStyle(.plain)
                     Spacer(minLength: 10)

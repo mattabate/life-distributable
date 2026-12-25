@@ -60,7 +60,7 @@ struct StyledText: View {
                     case .table(let rows, let header, let align): tableView(rows, header: header, align: align)
                     case .ticks(let ticks):
                         VStack(alignment: .leading, spacing: 4) {
-                            ForEach(ticks, id: \.n) { t in TickRow(tick: t, words: cached(t.text), struck: cached("~~\(t.text)~~"), font: baseFont(), tint: UIColor(color), chat: chatHook) }
+                            ForEach(ticks, id: \.n) { t in TickRow(tick: t, words: cached(t.text), font: baseFont(), tint: UIColor(color), chat: chatHook) }
                         }
                     }
                 }
@@ -603,19 +603,26 @@ extension EnvironmentValues {
         get { self[TickHookKey.self] }
         set { self[TickHookKey.self] = newValue }
     }
+    /// A decision card's boxes are choices the owner picks, not steps they
+    /// finish (the console's md `form`): a ticked one keeps its look.
+    var tickForm: Bool {
+        get { self[TickFormKey.self] }
+        set { self[TickFormKey.self] = newValue }
+    }
 }
+private struct TickFormKey: EnvironmentKey { static let defaultValue = false }
 
 /// One box and its words, greyed and struck through once ticked (the
-/// console's `li.tick`). Lines indented under a numbered step sit where the
-/// step's words start.
+/// console's `li.tick`); on a form (`tickForm`) only the box changes. Lines
+/// indented under a numbered step sit where the step's words start.
 struct TickRow: View {
     let tick: MdTick
     let words: NSAttributedString
-    let struck: NSAttributedString
     let font: UIFont
     let tint: UIColor
     var chat: ChatHook?
     @Environment(\.tickHook) private var hook
+    @Environment(\.tickForm) private var form
     /// The owner's tap, until the card's text comes back from the hub with it.
     @State private var mine: Bool?
     @State private var failed: String?
@@ -639,7 +646,7 @@ struct TickRow: View {
             .buttonStyle(.plain)
             .disabled(hook == nil)
             VStack(alignment: .leading, spacing: 2) {
-                SelectableText(attributed: on ? Self.greyed(struck) : words, tint: tint, chat: chat)
+                SelectableText(attributed: on && !form ? Self.greyed(words) : words, tint: tint, chat: chat)
                 if let failed { Text(failed).font(.caption).foregroundStyle(.red) }
             }
         }
@@ -649,13 +656,16 @@ struct TickRow: View {
 
     /// A ticked line's words in a fixed grey, not dimmed by opacity: .45 fell
     /// under 4.5:1 contrast, and .secondaryLabel is translucent too (#313).
-    /// The console's heading pair, 7:1 or better.
-    static func greyed(_ s: NSAttributedString) -> NSAttributedString {
+    /// The console's heading pair, 7:1 or better. The line through them is
+    /// drawn over the styled words: wrapping the source in "~~" left a bold
+    /// line's asterisks showing.
+    nonisolated static func greyed(_ s: NSAttributedString) -> NSAttributedString {
         let m = NSMutableAttributedString(attributedString: s)
         let grey = UIColor { $0.userInterfaceStyle == .dark
             ? UIColor(red: 0xB4 / 255, green: 0xBA / 255, blue: 0xC6 / 255, alpha: 1)
             : UIColor(red: 0x4B / 255, green: 0x51 / 255, blue: 0x60 / 255, alpha: 1) }
         m.addAttribute(.foregroundColor, value: grey, range: NSRange(location: 0, length: m.length))
+        m.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: m.length))
         return m
     }
 }

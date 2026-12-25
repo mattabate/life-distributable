@@ -706,6 +706,8 @@ const MD_LINK_LINE = /^\s*\[[^\]]+\]\([^)\s]+\)\s*$/;
 // makes them tickable, otherwise they only show. A tick never closes the
 // card. Bullets indented under a numbered step sit inside that step, so a
 // step's boxes read as part of it rather than flush with the numbers.
+// `opts.form` (a decision card): the boxes are choices the owner picks, not
+// steps they finish, so a ticked one keeps its look.
 const MD_TICK = /^\[([ xX])\]\s+(.*)$/;
 function md(src, opts = {}) {
   const lines = String(src ?? '').split('\n');
@@ -716,7 +718,7 @@ function md(src, opts = {}) {
     if (!m) return `<li>${inline(t)}</li>`;
     const n = box++, on = m[1] !== ' ';
     const act = opts.tick ? ` onchange="tickAsk('${escJS(opts.tick)}',${n},this)"` : ' disabled';
-    return `<li class="tick${on ? ' on' : ''}"><label><input type="checkbox" data-n="${n}"${on ? ' checked' : ''}${act}><span>${inline(m[2])}</span></label></li>`;
+    return `<li class="tick${opts.form ? ' pick' : ''}${on ? ' on' : ''}"><label><input type="checkbox" data-n="${n}"${on ? ' checked' : ''}${act}><span>${inline(m[2])}</span></label></li>`;
   };
   const endStep = () => { if (sub) { out += '</ul>'; sub = false; } if (step) { out += '</li>'; step = false; } };
   const close = () => { endStep(); if (list) { out += `</${list}>`; list = null; } };
@@ -1148,10 +1150,10 @@ function splitPictures(detail) {
   }
   return [rest.join('\n').trim(), pics.length ? filesHTML(pics) : ''];
 }
-function askBody(detail, key, tick) {
-  if (!isLongText(detail)) return md(detail, { tick });
+function askBody(detail, key, tick, form) {
+  if (!isLongText(detail)) return md(detail, { tick, form });
   const open = cardLongOpen.has(key);
-  return `<div class="ask-long${open ? ' open' : ''}">${md(detail, { tick })}</div>
+  return `<div class="ask-long${open ? ' open' : ''}">${md(detail, { tick, form })}</div>
     ${foldButtonHTML(open, `toggleCardLong(this,'${escJS(key)}')`)}`;
 }
 // THE SPOKEN LINE IS THE CARD; THE GREY UNDER IT STEPS BACK. On a card whose
@@ -1231,11 +1233,11 @@ async function tickAsk(id, n, box) {
 // (fitFolds) or there is a rest; the opened whole is never clipped. A closed
 // card's body and an approval's (askBody) keep the long fold.
 const CLIP_MIN = 3;
-function detailHTML(detail, key, fold, tick, clip = !!fold) {
+function detailHTML(detail, key, fold, tick, clip = !!fold, form = false) {
   const [kept, rest] = actedDetail(detail, fold);
-  if (!clip) return askBody(kept, key, tick);
+  if (!clip) return askBody(kept, key, tick, form);
   const open = cardLongOpen.has(key + ':more');
-  return `<div class="card-clip${open ? ' open' : ''}"><div class="card-kept"${open || !kept ? ' hidden' : ''}>${md(kept, { tick })}</div><div class="card-rest"${open ? '' : ' hidden'}>${md(detail, { tick })}</div></div>
+  return `<div class="card-clip${open ? ' open' : ''}"><div class="card-kept"${open || !kept ? ' hidden' : ''}>${md(kept, { tick, form })}</div><div class="card-rest"${open ? '' : ' hidden'}>${md(detail, { tick, form })}</div></div>
     <button type="button" class="fold small"${rest || open ? '' : ' hidden'}${rest ? ' data-rest="1"' : ''} onclick="toggleCardMore(this,'${escJS(key)}')">${open ? 'Less' : 'More'}</button>`;
 }
 function toggleCardMore(btn, key) {
@@ -1549,7 +1551,7 @@ function askHTML(a, opened, armed, cost) {
     mark: answered ? '⏳ ' : paused ? PAUSE_MARK + ' ' : err ? '⚠︎ ' : read ? '🔵 ' : install ? '📲 ' : '🔴 ',
     // No ticking where the link lines were taken out: the hub counts boxes on
     // those lines too, so a tap would tick another line.
-    body: paused && open || err ? '' : detailHTML(text, 'ask:' + a.id, open && askFolds(a), open && !(install && !mac) && a.id, open && !!a.said), pics: paused && open || err ? '' : pics,
+    body: paused && open || err ? '' : detailHTML(text, 'ask:' + a.id, open && askFolds(a), open && !(install && !mac) && a.id, open && !!a.said, a.kind === 'decision'), pics: paused && open || err ? '' : pics,
     // After the detail, just above the buttons: the pause bar, or an item's
     // steps (each its own Did it · Skip · Reply, staged on the chat's bar
     // until Send), which are its buttons.
