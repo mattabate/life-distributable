@@ -287,7 +287,7 @@ setTimeout(async () => {
              text: 'and this one', attachments: [], run_id: 'r-live' }];
   Object.assign(THREAD, { turn_tools: 0 });
   await redraw();
-  check('a turn with no tool call yet says starting · N s', workingShown() && /^\s*starting · \d+ s$/.test(workingText()), workingText());
+  check('a turn the hub has running with no tool call yet says thinking · N s', workingShown() && /^\s*thinking · \d+ s$/.test(workingText()), workingText());
   Object.assign(THREAD, { turn_tools: 1 });
   await redraw();
   check('once a call lands it counts them', /^\s*working · 1 tool call · /.test(workingText()) && !document.querySelector('#msgs .ev, #msgs .run'), workingText());

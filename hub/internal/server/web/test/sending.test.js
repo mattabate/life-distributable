@@ -30,7 +30,7 @@ vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'views', 'threads
 
 const ago = s => new Date(Date.now() - s * 1000).toISOString();
 
-test('a turn with no tool call yet counts "starting · N s" from its message', () => {
+test('a turn with no tool call yet counts "starting · N s", then "thinking · N s" once the hub has it', () => {
   const w = el('run-working');
   chatState.liveSince = Date.parse(ago(7));
   paintWorking(true, { status: 'running', turn_tools: 0 });
@@ -39,7 +39,10 @@ test('a turn with no tool call yet counts "starting · N s" from its message', (
   // turn was still working): the clock counts from the hub's turn start.
   chatState.liveSince = Date.parse(ago(548));
   paintWorking(true, { status: 'running', turn_tools: 0, turn_at: ago(84) });
-  assert.match(w.innerHTML, /starting · <span class="since" data-since="\d+">84 s<\/span>/);
+  // The hub has the turn on a process (turn_at) and no call has come: it is
+  // reading and writing, so "thinking", never "starting".
+  assert.match(w.innerHTML, /thinking · <span class="since" data-since="\d+">84 s<\/span>/);
+  assert.doesNotMatch(w.innerHTML, /starting/);
   chatState.liveSince = Date.parse(ago(7));
   // A tool call landed: the count, never the clock.
   paintWorking(true, { status: 'running', turn_tools: 3 });

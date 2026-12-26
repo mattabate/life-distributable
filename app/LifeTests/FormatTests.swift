@@ -34,6 +34,13 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(helpersWords(3), "3 subagents running")
     }
 
+    /// The working line's word before a turn's first tool call: "starting"
+    /// until the hub has the turn on a process, "thinking" after.
+    func testIdleWord() {
+        XCTAssertEqual(ThreadDetail.idleWord(turnAt: nil), "starting")
+        XCTAssertEqual(ThreadDetail.idleWord(turnAt: Date()), "thinking")
+    }
+
     func testTaskRowWords() {
         let now = Date()
         var k = TurnTask(id: "b", type: "local_bash", description: "Fetch")
