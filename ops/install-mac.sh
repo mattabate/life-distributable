@@ -100,7 +100,7 @@ if [ "${1:-}" != "--force" ] && pgrep -f "^$MAC_APP_RE/Contents/MacOS/life" >/de
   echo "✔ staged build $N $(date +%F) — the open app shows Update; it goes in when the app quits"
   exit 0
 fi
-echo "▶ installing $MAC_APP…"
+echo "▶ installing ${MAC_APP}…"
 osascript -e "tell application id \"$MAC_ID\" to quit" >/dev/null 2>&1 || true
 mkdir -p "$(dirname "$MAC_APP")"
 rm -rf "$MAC_APP"

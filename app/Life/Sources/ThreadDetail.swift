@@ -215,6 +215,9 @@ struct ThreadDetail: View {
         if let at = thread.turn_at, at > s { return at }
         return s
     }
+    /// The working line's word for a turn with no tool call yet: "starting"
+    /// until the hub has it on a process, "thinking" after (paintWorking).
+    nonisolated static func idleWord(turnAt: Date?) -> String { turnAt == nil ? "starting" : "thinking" }
 
     /// What the session is working on: the turn in flight's starters, with
     /// no reply yet. The owner's messages, and another session's relay or a
@@ -910,7 +913,11 @@ struct ThreadDetail: View {
                         if thread.status == "running" {
                             if !begun, let s = startingSince {
                                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                                    workingLine("starting · \(max(0, Int(ctx.date.timeIntervalSince(s)))) s" + hubActions.map { " · the hub is running: " + ($0.description ?? "action") }.joined(), stop: true)
+                                    // "starting" only until the hub has the
+                                    // turn on a process (turn_at is there);
+                                    // after that a turn with no call yet is
+                                    // reading and writing, so "thinking".
+                                    workingLine("\(Self.idleWord(turnAt: thread.turn_at)) · \(max(0, Int(ctx.date.timeIntervalSince(s)))) s" + hubActions.map { " · the hub is running: " + ($0.description ?? "action") }.joined(), stop: true)
                                 }
                             } else {
                                 workingFacts()

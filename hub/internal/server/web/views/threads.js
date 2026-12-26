@@ -1596,8 +1596,13 @@ function paintWorking(running, t) {
   // A turn with no call of its own but a helper still running is waiting on
   // it, not starting: the working line and its "1 subagent running".
   const begun = !!(t && (t.turn_tools || taskHelpers(t)));
-  if (since) el.innerHTML = `${dot}sending · ${sinceHTML(since)}${running ? ' · ' + (begun ? 'working' : 'starting') : ''}${hub}`;
-  else if (!begun && chatState.liveSince) el.innerHTML = `${dot}starting · ${sinceHTML(startingSince(t))}${hub}`;
+  // "starting" only until the hub has the turn on a process: from then
+  // (turn_at is there) a turn with no call yet is reading and writing, so
+  // "thinking". A long answer written with no tool call read as 90 seconds
+  // of starting. ThreadDetail.swift the same.
+  const idle = t && t.turn_at ? 'thinking' : 'starting';
+  if (since) el.innerHTML = `${dot}sending · ${sinceHTML(since)}${running ? ' · ' + (begun ? 'working' : idle) : ''}${hub}`;
+  else if (!begun && chatState.liveSince) el.innerHTML = `${dot}${idle} · ${sinceHTML(startingSince(t))}${hub}`;
   else {
     // The count is the way into the tool chain (paintChain), and the
     // helpers the turn has running ride on the line, opened or not.
