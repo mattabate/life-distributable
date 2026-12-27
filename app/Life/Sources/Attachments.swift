@@ -272,12 +272,7 @@ struct FileChip: View {
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator), lineWidth: 0.5) }
         .overlay(alignment: .topTrailing) {
             if let remove {
-                Button(action: remove) {
-                    Image(systemName: "xmark.circle.fill").font(.body).foregroundStyle(.white, .black.opacity(0.6))
-                }
-                .buttonStyle(.plain)
-                .padding(3)
-                .accessibilityLabel("Remove \(file.name)")
+                RemoveBadge(action: remove).accessibilityLabel("Remove \(file.name)")
             }
         }
         .help("\(file.name) · \(Fmt.bytes(file.data.count))")
@@ -333,9 +328,7 @@ struct AttachBar: View {
                                 .help("Click to see it at full size")
                                 #endif
                                 .overlay(alignment: .topTrailing) {
-                                    Button { draft.remove(at: i) } label: {
-                                        Image(systemName: "xmark.circle.fill").font(.body).foregroundStyle(.white, .black.opacity(0.6))
-                                    }.buttonStyle(.plain).padding(3)
+                                    RemoveBadge { draft.remove(at: i) }.accessibilityLabel("Remove picture \(i + 1)")
                                 }
                         }
                         ForEach(Array(draft.files.enumerated()), id: \.element.id) { i, f in
@@ -857,6 +850,23 @@ struct BlobAudio: View {
         guard let url = await blobTempFile(ref, hub: hub), let p = try? AVAudioPlayer(contentsOf: url) else { failed = true; return }
         player = p
         p.play(); playing = true
+    }
+}
+
+/// The X on an attached picture or file. The whole corner takes the click,
+/// not the glyph's own pixels: a click on the circle's edge used to fall
+/// through to the picture under it.
+struct RemoveBadge: View {
+    static let side: CGFloat = 36
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark.circle.fill").font(.title2)
+                .foregroundStyle(.white, .black.opacity(0.6))
+                .frame(width: Self.side, height: Self.side)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

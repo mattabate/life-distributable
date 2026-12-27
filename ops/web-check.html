@@ -274,15 +274,15 @@ setTimeout(async () => {
   await redraw();
   const workingText = () => (document.getElementById('run-working') || {}).textContent || '';
   check('a running session shows working…', workingShown(), 'shown: ' + workingShown());
-  check('the working line says the turn\'s calls, clock and dollars', /^\s*working · 23 tool calls · today \d+:\d\d [AP]M · \$1\.12$/.test(workingText()), workingText());
+  check('the working line says the turn\'s calls, clock and dollars', /working · 23 steps · today \d+:\d\d [AP]M · \$1\.12$/.test(workingText()), workingText());
   const sideFacts = sideRowHTML({ ...THREAD, activity: 'Run the verify proof again' }, {});
   // The list row is the name and its lines (the desktop's sidebar, 2026-11-08).
   check('a working session row is the name, no calls, dollars or step label', sideFacts.includes('side-t')
     && !sideFacts.includes('tool calls') && !sideFacts.includes('$1.12') && !sideFacts.includes('verify proof'), sideFacts);
 
   // The owner's message is in and no tool call has landed yet: the line
-  // counts "starting · N s" from it; the tool calls are never drawn, only
-  // their count.
+  // counts "thinking · N s" from it once the hub has the turn ("starting"
+  // before that); the tool calls are never drawn, only their count, as steps.
   EXTRA = [{ id: 9, thread_id: 't-t3st', ts: new Date(Date.now() - 4000).toISOString(), role: 'owner', kind: 'message',
              text: 'and this one', attachments: [], run_id: 'r-live' }];
   Object.assign(THREAD, { turn_tools: 0 });
@@ -290,7 +290,7 @@ setTimeout(async () => {
   check('a turn the hub has running with no tool call yet says thinking · N s', workingShown() && /^\s*thinking · \d+ s$/.test(workingText()), workingText());
   Object.assign(THREAD, { turn_tools: 1 });
   await redraw();
-  check('once a call lands it counts them', /^\s*working · 1 tool call · /.test(workingText()) && !document.querySelector('#msgs .ev, #msgs .run'), workingText());
+  check('once a call lands it counts them', /working · 1 step · /.test(workingText()) && !document.querySelector('#msgs .ev, #msgs .run'), workingText());
 
   // Stopping is the case that regressed: nothing may survive it.
   THREAD.status = 'done';
