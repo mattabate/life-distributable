@@ -3,42 +3,42 @@
     "id": 1,
     "source": "health",
     "kind": "steps",
-    "ts": "2026-11-22T11:36:15.051051Z",
+    "ts": "2026-12-28T10:39:45.050424Z",
     "tz": "America/New_York",
     "payload": {
       "count": 8000,
-      "day": "2026-11-22",
+      "day": "2026-12-28",
       "key": "s0"
     },
-    "ingested_at": "2026-11-22T11:36:15.063523Z",
+    "ingested_at": "2026-12-28T10:39:45.063666Z",
     "schema_version": 1
   },
   {
     "id": 2,
     "source": "health",
     "kind": "steps",
-    "ts": "2026-11-21T11:36:15.051051Z",
+    "ts": "2026-12-27T10:39:45.050424Z",
     "tz": "America/New_York",
     "payload": {
       "count": 8500,
-      "day": "2026-11-21",
+      "day": "2026-12-27",
       "key": "s1"
     },
-    "ingested_at": "2026-11-22T11:36:15.063622Z",
+    "ingested_at": "2026-12-28T10:39:45.063767Z",
     "schema_version": 1
   },
   {
     "id": 3,
     "source": "health",
     "kind": "steps",
-    "ts": "2026-11-20T11:36:15.051051Z",
+    "ts": "2026-12-26T10:39:45.050424Z",
     "tz": "America/New_York",
     "payload": {
       "count": 9000,
-      "day": "2026-11-20",
+      "day": "2026-12-26",
       "key": "s2"
     },
-    "ingested_at": "2026-11-22T11:36:15.063715Z",
+    "ingested_at": "2026-12-28T10:39:45.063868Z",
     "schema_version": 1
   }
 ]

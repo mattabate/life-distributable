@@ -246,10 +246,10 @@ func TestAskOutcomesFollowTheKind(t *testing.T) {
 	access, _ := m.AddAsk(th.ID, "run1", "Paste the YouTube key", "", "access", "")
 	read, _ = m.GetAsk(read.ID)
 	access, _ = m.GetAsk(access.ID)
-	// One outcome and no Dismiss: a read card is read or replied to. Reply is
-	// the composer, not a second outcome: with or without words the card closes.
-	if len(read.Outcomes) != 1 || read.Outcomes[0] != (Outcome{Value: "done", Label: "Read it"}) {
-		t.Errorf("a read card is read, and that is the only outcome: %+v", read.Outcomes)
+	// Read closes it with the owner's words, Respond keeps it open; Dismiss is
+	// the surface's own.
+	if len(read.Outcomes) != 2 || read.Outcomes[0] != (Outcome{Value: "done", Label: "Read"}) || read.Outcomes[1] != (Outcome{Value: "", Label: "Respond"}) {
+		t.Errorf("a read card is Read or Respond: %+v", read.Outcomes)
 	}
 	if len(access.Outcomes) != 3 || access.Outcomes[0] != (Outcome{Value: "done", Label: "Granted"}) || access.Outcomes[1].Value != "wont" || access.Outcomes[2] != (Outcome{Value: "", Label: "Reply"}) {
 		t.Errorf("an access card is granted or refused: %+v", access.Outcomes)

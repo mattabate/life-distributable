@@ -77,7 +77,7 @@ func (s *Server) addAsk(w http.ResponseWriter, r *http.Request) {
 			jsonErr(w, 400, fmt.Sprintf("a card's title fits two lines of the team list (≤%d characters, now %d); put the rest in --detail and --say", cardTitleTwoLines, n))
 			return
 		}
-		// A read card that waits on the owner's yes is a decision: Read it has
+		// A read card that waits on the owner's yes is a decision: Read has
 		// no answer to give. The title and the spoken line only: a detail can
 		// quote a draft that asks someone else.
 		if threads.ClassFor(in.Kind) == threads.ClassRead && asksTheirYes.MatchString(in.Title+"\n"+in.Say) {

@@ -7,7 +7,7 @@
 //
 // The inline face draws nothing of its own. It decides
 // the WORDS on the row (the console's askHTML, one list): Restart · Dismiss
-// on a crash, Install alone on a build, Respond · Read on a read, and on
+// on a crash, Install alone on a build, Read · Respond on a read, and on
 // everything else the hub's outcomes (Decided · Reply)
 // then Dismiss. Each outcome arms the chat bar with that pick.
 import SwiftUI
@@ -127,8 +127,9 @@ struct AskCard: View {
         .contextMenu {
             if !closed { Button { respond("") } label: { Label("Respond", systemImage: "arrowshape.turn.up.left") } }
             if !closed, a.kind == "read" {
-                Button { Task { await resolve("done", note: a.readWord) } } label: { Label("Read", systemImage: "checkmark") }
-            } else if !closed, a.kind != "install" || (!a.isMacInstall && a.phoneLink == nil) {
+                Button { respond("done") } label: { Label("Read", systemImage: "checkmark") }
+            }
+            if !closed, a.kind != "install" || (!a.isMacInstall && a.phoneLink == nil) {
                 Button { dismiss.act() } label: { Label("Dismiss", systemImage: "xmark") }
             }
             Button { copyPlain(copyText(a.said ?? "", a.detailWithoutLinks)) } label: { Label("Copy text", systemImage: "doc.on.doc") }
@@ -195,19 +196,12 @@ struct AskCard: View {
                 AppDelegate.push.install.tapped(a.title)
                 Task { await resolve("done", by: "app", note: "tapped Install") }
             }]
-        case "read":
-            // Respond ARMS THE REPLY; Read is the silent close — done,
-            // "Read it", the session never wakes — and folds the card.
-            // Filled once it is on the bar, outlined until then (Card.swift).
-            let onBar = armedPicks["ask:" + a.id] != nil
-            return [CardButton(label: "Respond", primary: onBar, suggested: !onBar) { respond(a.outcomes?.first?.value ?? "done") },
-                    CardButton(label: "Read") { Task { await resolve("done", note: a.readWord) } }]
         // An item with steps is answered a step at a time: no buttons for the
         // whole card, it closes when the last step is done or skipped.
         case _ where !(a.steps ?? []).isEmpty:
             return []
         default:
-            // The hub's words (Decided · Reply), each
+            // The hub's words (Decided · Reply; a read's Read · Respond), each
             // arming the bar with that pick, then Dismiss — the silent close.
             let os = a.outcomes ?? [], armed = armedPicks["ask:" + a.id]
             let picks = os.isEmpty ? [CardButton(label: "Respond", primary: armed != nil, suggested: armed == nil) { respond("") }]

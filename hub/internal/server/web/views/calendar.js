@@ -191,11 +191,11 @@ function calEntryHTML(i, opts) {
 // desktop popover: "what this really should have is nothing. No read or
 // respond. The only thing I can do is send a message to it… if I double
 // click send, maybe it just marks it as read or closed, and if I include any
-// notes, it marks it as respond"). So it is the chat read card's shape
-// (threads.js: `bare`, `confirmEmpty`): Send over an empty box asks "Are you
+// notes, it marks it as respond"). So it works like the chat read card's
+// Read (threads.js: `confirmEmpty`), with no strip (`bare`): Send over an empty box asks "Are you
 // sure? Send without" and the second press closes it as read with no
-// session; words go to its session and close it as read too, as answering a
-// read card in the chat does. Before: Respond · Read chips (2026-10-10 → 10-26;
+// session; words go to its session and close it as read too, as that
+// Read does. Before: Respond · Read chips (2026-10-10 → 10-26;
 // a blue "To read" card of its own lived 00:19–00:35 on 10-10).
 function calHomeworkBox(i) {
   const tick = ((i.outcomes || []).find(o => o.value === 'done') || {}).label || 'Did it';

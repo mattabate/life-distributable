@@ -174,9 +174,8 @@ struct NewThreadSheet: View {
                                 .overlay(alignment: .topTrailing) {
                                     // The snap is always first (added on appear).
                                     // remove(at:) keeps assetIDs in step with images.
-                                    Button { if initialImage != nil { snapRemoved = true }; attachments.remove(at: 0) } label: {
-                                        Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.white, .black.opacity(0.6))
-                                    }.padding(6).accessibilityLabel("Remove photo")
+                                    RemoveBadge { if initialImage != nil { snapRemoved = true }; attachments.remove(at: 0) }
+                                        .padding(2).accessibilityLabel("Remove photo")
                                 }
                                 .frame(maxWidth: .infinity, alignment: .center)
                             if attachments.count > 1 {

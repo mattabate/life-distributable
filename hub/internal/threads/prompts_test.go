@@ -313,11 +313,10 @@ func TestRespondClosesTheCardAndCanBeSentLater(t *testing.T) {
 	}
 }
 
-// A read card has two answers and both close it: "Read it" (silent — nothing
-// wakes) and a reply (the words reach the session). And a message to the
-// SESSION leaves it alone: only a reply starts the session up, and only a
-// reply to the card itself closes it.
-func TestReadCardClosesOnReplyAndNeverWakesTheSession(t *testing.T) {
+// A read card has three answers: Read closes it and carries the owner's words,
+// Respond carries their words and leaves it open, Dismiss closes it and wakes
+// nobody. A message to the SESSION leaves it alone.
+func TestReadCardReadRespondDismiss(t *testing.T) {
 	m, _, _ := setup(t)
 	th, _ := m.Create("", "life", "", "Look at the attachments.", "", "", nil)
 	complete(t, m, th.ID, "Here is what I found.")
@@ -336,25 +335,25 @@ func TestReadCardClosesOnReplyAndNeverWakesTheSession(t *testing.T) {
 		t.Fatalf("a message to the session must not hide a decision either: %+v", got)
 	}
 
-	// The one-tap close: the card is done, the session hears nothing.
+	// Dismiss: the card is closed, the session hears nothing.
 	n := len(before) + 1 // the unrelated message above
-	if _, err := m.ResolveAsk(read.ID, "done", "owner", "Read it"); err != nil {
+	if _, err := m.ResolveAsk(read.ID, "dismissed", "owner", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := m.GetAsk(read.ID); got.State != "done" || got.Resolution != "Read it" {
+	if got, _ := m.GetAsk(read.ID); got.State != "dismissed" || got.Folded != "dismissed" {
 		t.Fatalf("%+v", got)
 	}
 	if msgs, _ := m.Messages(th.ID, 50); len(msgs) != n {
-		t.Fatalf("reading a card must not wake the session: %+v", msgs[n:])
+		t.Fatalf("dismissing a card must not wake the session: %+v", msgs[n:])
 	}
 
-	// Answering the sheet with the outcome and no words: same, through prompts.
+	// Read with no words: closed, folded to one line, and just as quiet.
 	r2, _ := m.AddAsk(th.ID, "", "The real spin-up floor is 4-18s", "", "read", "")
 	p, err := m.Queue(Prompt{Author: "owner", Target: th.ID, InReplyTo: "ask:" + r2.ID, Outcome: "done"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := m.GetAsk(r2.ID); got.State != "done" {
+	if got, _ := m.GetAsk(r2.ID); got.State != "done" || got.Folded != "read" {
 		t.Fatalf("%+v", got)
 	}
 	if p.State != "cancelled" || p.Error == "" {
@@ -370,17 +369,49 @@ func TestReadCardClosesOnReplyAndNeverWakesTheSession(t *testing.T) {
 		t.Fatalf("%+v", last)
 	}
 
-	// Words typed INTO the card: it closes, and they are delivered.
+	// Read with words closes it, Respond keeps it: both deliver the words, and
+	// the session is told which one it was.
 	r3, _ := m.AddAsk(th.ID, "", "The cache hit rate is 33%", "", "read", "")
-	if _, err := m.Queue(Prompt{Author: "owner", Target: th.ID, InReplyTo: "ask:" + r3.ID, Text: "nice — keep watching it"}); err != nil {
-		t.Fatal(err)
+	r4, _ := m.AddAsk(th.ID, "", "The storage bill doubled", "", "read", "")
+	for _, c := range []struct{ id, outcome, text string }{{r3.ID, "done", "nice — keep watching it"}, {r4.ID, "", "why did it?"}} {
+		if _, err := m.Queue(Prompt{Author: "owner", Target: th.ID, InReplyTo: "ask:" + c.id, Outcome: c.outcome, Text: c.text}); err != nil {
+			t.Fatal(err)
+		}
+		msgs, _ = m.Messages(th.ID, 50)
+		if last := msgs[len(msgs)-1]; last.Text != c.text || last.InReplyTo != "ask:"+c.id {
+			t.Fatalf("%+v", last)
+		}
 	}
 	if got, _ := m.GetAsk(r3.ID); got.State != "done" {
-		t.Fatalf("replying to a read card closes it: %+v", got)
+		t.Fatalf("Read closes the card: %+v", got)
 	}
-	msgs, _ = m.Messages(th.ID, 50)
-	if last := msgs[len(msgs)-1]; last.Text != "nice — keep watching it" || last.InReplyTo != "ask:"+r3.ID {
-		t.Fatalf("%+v", last)
+	if got, _ := m.GetAsk(r4.ID); got.Closed {
+		t.Fatalf("Respond leaves the card open: %+v", got)
+	}
+	if h := m.refHeader("ask:"+r4.ID, "", "decision"); !strings.Contains(h, "KEEP THE CARD OPEN") {
+		t.Fatal(h)
+	}
+	if h := m.refHeader("ask:"+r3.ID, "done", "decision"); strings.Contains(h, "KEEP THE CARD OPEN") {
+		t.Fatal(h)
+	}
+	// The turn that read it ends without closing it: open on the board again.
+	m.reopenUnclosed(th.ID)
+	if got, _ := m.GetAsk(r4.ID); got.State != "open" {
+		t.Fatalf("%+v", got)
+	}
+
+	// Several cards, no words: the one on Respond had nothing said about it, so
+	// it stays open, off the message, and the Read beside it wakes nobody.
+	r5, _ := m.AddAsk(th.ID, "", "The export is ready", "", "read", "")
+	p, err = m.Queue(Prompt{Author: "owner", Target: th.ID, Replies: []Reply{{Ref: "ask:" + r4.ID}, {Ref: "ask:" + r5.ID, Outcome: "done"}}})
+	if err != nil || p.State != "cancelled" || len(p.Replies) != 1 || p.InReplyTo != "ask:"+r5.ID || p.Outcome != "done" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if a, _ := m.GetAsk(r4.ID); a.State != "open" {
+		t.Fatalf("a wordless Respond leaves its card alone: %+v", a)
+	}
+	if a, _ := m.GetAsk(r5.ID); a.State != "done" || a.Folded != "read" {
+		t.Fatalf("%+v", a)
 	}
 }
 
@@ -559,11 +590,11 @@ func TestOneMessageAnswersSeveralCards(t *testing.T) {
 	before, _ := m.Messages(th.ID, 50)
 
 	p, err := m.Queue(Prompt{Author: "owner", Target: th.ID, Text: "Thursday, and go ahead.",
-		Replies: []Reply{{Ref: "ask:" + read.ID}, {Ref: "ask:" + decide.ID, Outcome: "done"}, {Ref: "rec:rec-1", Outcome: "accepted"}}})
+		Replies: []Reply{{Ref: "ask:" + read.ID, Outcome: "done"}, {Ref: "ask:" + decide.ID, Outcome: "done"}, {Ref: "rec:rec-1", Outcome: "accepted"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.State != "delivered" || p.InReplyTo != "ask:"+read.ID || p.Outcome != "" || len(p.Replies) != 3 {
+	if p.State != "delivered" || p.InReplyTo != "ask:"+read.ID || p.Outcome != "done" || len(p.Replies) != 3 {
 		t.Fatalf("first reply on the old columns, all of them on replies: %+v", p)
 	}
 	if got, _ := m.GetAsk(read.ID); got.State != "done" {

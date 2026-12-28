@@ -87,6 +87,31 @@ func TestShellOffTheFreeListIsGated(t *testing.T) {
 	}
 }
 
+// The hub's shell fills a pattern in before the command runs, so an unquoted
+// one is off the free list; the same characters in quotes are only text.
+func TestFreeShellTakesNoPattern(t *testing.T) {
+	free := []string{"bash /srv/life/ops/log.sh"}
+	for args, want := range map[string]bool{
+		"hub 50 error":       true,
+		`hub 50 "[error] ?"`: true,
+		"hub 50 '*'":         true,
+		"hub 50 /srv/*":      false,
+		"hub 50 lo?":         false,
+		"hub 50 [a-z]og":     false,
+		`hub 50 "a" *`:       false,
+		`hub 50 "a`:          false,
+	} {
+		if got := freeShell(free, free[0]+" "+args); got != want {
+			t.Errorf("%s: free=%v, want %v", args, got, want)
+		}
+	}
+	q, ex, _ := setup(t)
+	a, err := q.Propose(Proposal{Kind: "other", Title: "x", ExecType: "shell", ExecPayload: json.RawMessage(`{"cmd":"true /etc/h*"}`)})
+	if err != nil || !a.Gated || a.State != "proposed" || len(ex.calls) != 0 {
+		t.Fatalf("%+v %v", a, err)
+	}
+}
+
 // The hub's standing routes file a gated commit already approved: no push to
 // the owner, no proposed card, and the chat's own list leaves it out once it
 // ran. The field never comes from JSON, so a session's own POST cannot
