@@ -898,7 +898,7 @@ func scanAsk(r scanner) (Ask, error) {
 	a.ThreadRunning = tStatus.String == "running"
 	a.Outcomes, a.Verb = OutcomesFor(a.Kind), store.AskVerb(a.Kind)
 	if store.IsWatch(a.Kind, a.Detail) {
-		a.Outcomes, a.Verb = []Outcome{store.WatchOutcome}, "watch"
+		a.Verb = "watch"
 	}
 	a.Target = installTarget(a.Kind, a.Title)
 	if a.Class = class.String; a.Class == "" {
@@ -1197,7 +1197,7 @@ func (m *Manager) ResolveAsk(id, state, by, note string) (Ask, error) {
 	// …except a `read` card. Acknowledging an answer says nothing the session
 	// can act on, and waking it costs a turn: read/dismiss never starts the
 	// session up — only reply does. Not even a note relays: the note is the
-	// resolution on the card, and the button that carries one ("Read it") is
+	// resolution on the card, and a close that carries one ("Read") is
 	// still just the owner saying they read it. Words they TYPE arrive as
 	// their own prompt through Queue, which is the only thing that wakes a
 	// session for a read.

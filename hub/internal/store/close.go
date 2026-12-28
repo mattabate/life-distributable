@@ -21,12 +21,12 @@ func oc(value, label string) Outcome { return Outcome{Value: value, Label: label
 
 // askOutcomes is the response vocabulary, per ask kind, decisive first and
 // "Reply" last — the one order every row and chip strip draws. A `read`
-// card has exactly one outcome, and it is not a choice: the owner read it.
-// `error` cards have none: they carry Restart, not Respond.
+// card: Read sends the owner's words and closes it, Respond sends them and
+// leaves it open, and the surface's Dismiss closes it silently. `error` cards have none: they carry Restart, not Respond.
 // A decision has no refusal: not deciding is talking it over (Reply) or
 // dropping it (Dismiss).
 var askOutcomes = map[string][]Outcome{
-	"read":     {oc("done", "Read it")},
+	"read":     {oc("done", ReadWord), oc("", "Respond")},
 	"decision": {oc("done", "Decided"), Reply},
 	"access":   {oc("done", "Granted"), oc("wont", "Won't grant"), Reply},
 	"physical": {oc("done", "I did this"), oc("wont", "Won't do"), Reply},
@@ -60,8 +60,13 @@ func AskOutcomes(kind string) []Outcome {
 }
 
 // A watch card is a read card whose detail links a video blob. It is a read
-// in every rule; only its button and its word say what the owner does.
-var WatchOutcome = oc("done", "Watched it")
+// in every rule, its buttons included; only its verb says "watch".
+
+// ReadWord is the resolution of a card closed with Read and no words.
+const ReadWord = "Read"
+
+// readWords: ReadWord, and what the same close wrote before.
+var readWords = map[string]bool{ReadWord: true, "Read it": true, "Watched it": true}
 
 var videoBlob = regexp.MustCompile(`(?i)/api/v1/blobs/\S+?\.(mp4|mov|m4v|webm)\b`)
 
@@ -274,7 +279,7 @@ func AskStanding(kind, class, state, resolution, by string, chore bool) Standing
 	switch {
 	case state == "dismissed":
 		s.Folded = "dismissed"
-	case kind == "read" && state == "done" && (resolution == AskOutcomes("read")[0].Label || resolution == WatchOutcome.Label):
+	case kind == "read" && state == "done" && readWords[resolution]:
 		s.Folded = "read"
 	// A done install or decision says its whole story in its title: one
 	// line in the chat, the body behind a click.

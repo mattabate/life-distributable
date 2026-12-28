@@ -146,7 +146,7 @@ setTimeout(async () => {
   const attrs = btn ? [...btn.attributes].map(a => a.name).sort().join(',') : '';
   check('no stray attributes', attrs === 'class,onclick', attrs);
   const dismiss = [...host.querySelectorAll('button')].find(b => b.textContent === 'Dismiss');
-  check('dismiss button survives', !!dismiss && /resolveAsk\('/.test(dismiss.getAttribute('onclick') || ''), String(dismiss && dismiss.outerHTML));
+  check('dismiss button survives', !!dismiss && /cardFold\('/.test(dismiss.getAttribute('onclick') || ''), String(dismiss && dismiss.outerHTML));
 
   if (btn) {
     try { btn.click(); } catch (e) { check('click does not throw', false, e.message); }
@@ -363,10 +363,10 @@ setTimeout(async () => {
     try { new Function(fn, b.getAttribute('onclick'))((...a) => got.push(a)); } catch (e) { got.push(['threw: ' + e.message]); }
     return JSON.stringify(got);
   };
-  host.innerHTML = askHTML({ ...ASK, id: 'ask-' + Q, kind: 'read', outcomes: [{ value: 'done', label: Q }] });
+  host.innerHTML = askHTML({ ...ASK, id: 'ask-' + Q, kind: 'read', outcomes: [{ value: 'done', label: 'Read' }] });
   const readBtn = [...host.querySelectorAll('button')].find(b => b.textContent === 'Read');
-  const readGot = readBtn ? runs(readBtn, 'resolveAsk') : 'no Read button';
-  check('a quote in a read card\'s id and label stays data', readGot === JSON.stringify([['ask-' + Q, 'done', Q]]), readGot);
+  const readGot = readBtn ? runs(readBtn, 'openRespond') : 'no Read button';
+  check('a quote in a read card\'s id stays data', readGot === JSON.stringify([['ask-' + Q, 'done']]), readGot);
   host.innerHTML = askHTML({ ...ASK, id: 'ask-' + Q, outcomes: [{ value: Q, label: 'Pick' }] });
   const pickBtn = [...host.querySelectorAll('button')].find(b => b.textContent === 'Pick');
   const pickGot = pickBtn ? runs(pickBtn, 'openRespond') : 'no Pick button';

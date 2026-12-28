@@ -85,6 +85,7 @@ function composerArm(key, re) {
     if (i >= 0) st.also[i].outcome = re.outcome; else st.also.push(re);
   }
   st.err = ''; composerShowErr(key, '');
+  if (st.arm === SEND_ARM) composerDisarm(key);
   composerDrawRe(key);
   const box = document.getElementById(cdom(key) + '-draft');
   if (box) box.focus();
@@ -369,6 +370,7 @@ function composerPickOutcome(key, v, i) {
   re.outcome = v && re.outcome === v && composerCards(key).length > 1 ? '' : v;
   const st = composerState(key);
   st.err = ''; composerShowErr(key, '');
+  if (st.arm === SEND_ARM) composerDisarm(key); // "Are you sure?" was about the pick before
   composerDrawRe(key);
   // A Send that names the pick (a rec's: "Accept") follows it.
   if (typeof (st.spec || {}).sendLabel === 'function') composerDrawActions(key);
@@ -386,7 +388,7 @@ function composerDropRe(key, i) {
   if (box) box.focus();
 }
 
-// A card closed by its own button (a read's Read, Dismiss) leaves the strip
+// A card closed by its own button (Dismiss) leaves the strip
 // too, else the bar keeps answering a card that is gone.
 function composerForget(key, ref, id) {
   const i = composerCards(key).findIndex(x => x.ref === ref && x.id === id);
@@ -480,7 +482,7 @@ async function composerSend(key, action) {
       }
     }
     st.arm = null;
-  } else if (composerCards(key).some(r => r.confirmEmpty) && !text && !refs.length && st.arm !== SEND_ARM) {
+  } else if (composerCards(key).some(r => r.confirmEmpty && r.outcome) && !text && !refs.length && st.arm !== SEND_ARM) {
     st.arm = SEND_ARM;
     composerShowErr(key, '');
     composerDrawActions(key);

@@ -232,6 +232,25 @@ func (p *Prompt) normalizeReplies() error {
 	return nil
 }
 
+// dropWordlessResponds: a wordless message to several cards says nothing about
+// a read card on Respond, whose answer is only words. That card leaves the
+// message and stays open; left on, it woke the session to answer words nobody
+// wrote. A message that would be left with no card is not touched.
+func (m *Manager) dropWordlessResponds(p *Prompt) {
+	var keep []Reply
+	for _, r := range p.Replies {
+		if kind, id := store.SplitRef(r.Ref); kind == "ask" && r.Outcome == "" {
+			if a, err := m.GetAsk(id); err == nil && a.Kind == "read" {
+				continue
+			}
+		}
+		keep = append(keep, r)
+	}
+	if len(keep) > 0 {
+		p.Replies, p.InReplyTo, p.Outcome = keep, keep[0].Ref, keep[0].Outcome
+	}
+}
+
 // encodeReplies: the column's text — ” for none, so a one-reference row
 // written before the column reads the same as one written after.
 func encodeReplies(rs []Reply) string {
@@ -344,6 +363,9 @@ func (m *Manager) Queue(p Prompt) (Prompt, error) {
 	if p.Attachments == nil {
 		p.Attachments = []string{}
 	}
+	if p.Author == "owner" && strings.TrimSpace(p.Text) == "" && len(p.Attachments) == 0 {
+		m.dropWordlessResponds(&p)
+	}
 	if p.Repeat != "" && p.NotBefore.IsZero() {
 		p.NotBefore = cadence.Next(p.Repeat, time.Time{}, time.Now())
 	}
@@ -400,10 +422,10 @@ func (m *Manager) Queue(p Prompt) (Prompt, error) {
 		log.Printf("prompt %s: standing %s for %s, next %s", p.ID, p.Repeat, p.Target, p.NotBefore.Format(time.RFC3339))
 		return p, nil
 	}
-	// A READ card is answered by reading it: however the owner responds
-	// THROUGH it — the one-tap close, or words — the card closes. And a
-	// response with no words has nothing for the session to act on, so it is
-	// recorded here and goes no further rather than spinning the session up.
+	// A READ card closes on Read (outcome done), with the owner's words or
+	// without; Respond ("") sends their words and leaves it open. A Read with
+	// no words has nothing for the session to act on, so it is recorded here
+	// and goes no further rather than spinning the session up.
 	// The row is still written: it is the record of what they said, when, and
 	// that it was deliberately not delivered.
 	//
@@ -416,9 +438,13 @@ func (m *Manager) Queue(p Prompt) (Prompt, error) {
 		for _, r := range p.Replies {
 			kind, id := store.SplitRef(r.Ref)
 			isRead := false
-			if kind == "ask" && r.Outcome != "wont" {
+			if kind == "ask" && r.Outcome == "done" {
 				if a, err := m.GetAsk(id); err == nil && a.Kind == "read" {
-					m.ClaimAsk(id, "done", firstLine(p.Text, 200))
+					note := firstLine(p.Text, 200)
+					if wordless {
+						note = store.ReadWord // folds to one line, like a dismissed card
+					}
+					m.ClaimAsk(id, "done", note)
 					isRead = true
 				}
 			}
@@ -1031,6 +1057,11 @@ func (m *Manager) refHeader(ref, outcome, msgKind string) string {
 			verdict = "marked it DONE (already closed by the hub)"
 		case "wont":
 			verdict = "marked it WON'T DO — they are not going to do this; drop it or find another way"
+		case "":
+			// Respond on a read card, where Read was there to close it.
+			if a.Kind == "read" {
+				verdict = "wrote back about it and chose to KEEP THE CARD OPEN: answer their words, but do not close, reword or replace that card; it is theirs to close"
+			}
 		}
 		return fmt.Sprintf("[The owner responded to ONE ask — %s %q (%s) — and %s.%s This says nothing about any other ask on this thread: judge each of those on its own and leave open anything their words do not resolve. Anything below is theirs; act on it.]\n",
 			a.ID, a.Title, a.Kind, verdict, tickedLine(a))

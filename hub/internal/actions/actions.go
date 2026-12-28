@@ -42,10 +42,12 @@ var shellMeta = "`$;&|<>(){}\n\r\\"
 
 // freeShell: cmd is exactly a free entry or one followed by plain arguments,
 // with nothing the shell would read as a second command, a redirect or an
-// expansion.
+// expansion. An unquoted * ? [ is one too: the hub's shell matches it against
+// folders no session may list before the command ever sees it. In quotes it is
+// only text.
 func freeShell(free []string, cmd string) bool {
 	cmd = strings.TrimSpace(cmd)
-	if cmd == "" || strings.ContainsAny(cmd, shellMeta) {
+	if cmd == "" || strings.ContainsAny(cmd, shellMeta) || globs(cmd) {
 		return false
 	}
 	for _, f := range free {
@@ -54,6 +56,24 @@ func freeShell(free []string, cmd string) bool {
 		}
 	}
 	return false
+}
+
+// globs: cmd holds a * ? or [ outside quotes, or a quote that never closes.
+func globs(cmd string) bool {
+	var quote rune
+	for _, r := range cmd {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '\'' || r == '"':
+			quote = r
+		case r == '*' || r == '?' || r == '[':
+			return true
+		}
+	}
+	return quote != 0
 }
 
 // lsInRoots: a free ls names only paths inside roots. It runs as the hub's

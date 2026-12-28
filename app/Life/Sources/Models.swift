@@ -759,9 +759,6 @@ struct Ask: Codable, Identifiable, Hashable {
         return Int(t[r].split(separator: " ").last ?? "") ?? 0
     }
     var isFolded: Bool { folded != nil }
-    /// The white Read button's resolution — the hub's own word for a read
-    /// card's one outcome (`outcomes[0]`, store.AskOutcomes("read")).
-    var readWord: String { outcomes?.first?.label ?? "" }
 
     /// First https:// or itms-services:// link in the detail, if any — the
     /// board shows it as a button (OTA install asks carry one). Sessions write

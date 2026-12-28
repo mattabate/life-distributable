@@ -1,8 +1,8 @@
 {
   "id": 1,
   "job": "sweep",
-  "started_at": "2026-11-22T10:36:15.051051Z",
-  "finished_at": "2026-11-22T10:46:15.051051Z",
+  "started_at": "2026-12-28T09:39:45.050424Z",
+  "finished_at": "2026-12-28T09:49:45.050424Z",
   "ok": true,
   "summary": "all quiet",
   "output": "{\"is_error\":false,\"result\":\"Sweep done.\\n\\n{\\\"summary\\\":\\\"all quiet\\\",\\\"findings\\\":[{\\\"kind\\\":\\\"commit\\\",\\\"title\\\":\\\"commit x\\\",\\\"detail\\\":\\\"why\\\"}],\\\"needs_you\\\":[\\\"renew passport\\\"]}\",\"total_cost_usd\":0.5}",

@@ -1339,7 +1339,7 @@ struct ThreadDetail: View {
         // An ask, the console's words (composer.js, the owner 2026-09-29).
         return r.outcome.isEmpty ? "Your answer…" : "Anything to add (optional)"
         #else
-        return "Your reply (optional)"
+        return r.outcome.isEmpty ? "Your reply" : "Your reply (optional)"
         #endif
     }
 

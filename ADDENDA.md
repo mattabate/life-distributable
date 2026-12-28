@@ -2487,3 +2487,23 @@ Entry format:
 - For: everyone (phone and desktop app)
 - Fix: In the message box, the X that takes an attached picture or file back off was a small glyph, and only the glyph's own pixels took the click. On the desktop a click on the circle's edge fell through to the picture under it and opened it at full size. The X is now a larger glyph in a 36 pt corner, and the whole corner takes the click, on pictures and file chips alike. A picture's X also has a spoken name for VoiceOver ("Remove picture 1"). One limit: the corner covers a quarter of the 72 pt tile, so a click meant to open a picture has to land outside its top right corner.
 - How: same merge as add-0008, then `make check` and `make ship`. By hand: `app/Life/Sources/Attachments.swift` (`RemoveBadge`, used by `FileChip` and `AttachBar`). Also in this merge, nothing to see: `ops/web-check.html` (the browser check expects "steps", the word the console's working line has drawn for a while).
+
+## add-0414 · 2026-12-28 · A read card has three buttons: Read, Respond, Dismiss
+- For: everyone (hub, web console, phone and desktop app)
+- Change: A read card had Respond, which sent the owner's words and closed the card, and Read, which closed it in silence. There was no way to say something back and keep the card. It now has three buttons. Read sends the owner's words and closes the card; with nothing typed it asks "Are you sure?" first, then closes it and wakes nothing. Respond sends the words and leaves the card open, needs words in the box, and the session is told to leave the card alone. Dismiss closes it and says nothing. So Read is no longer the one-press close: that is Dismiss now, as on every other card. Cards read before this still fold as read.
+- How: same merge as add-0008, then `make check`, `make webcheck`, `ops/hub.sh restart` and `make ship`. By hand: `hub/internal/store/close.go` (`askOutcomes`' read row, `ReadWord`, `readWords`), `hub/internal/threads/prompts.go` (the read case of the close, `refHeader`), `hub/internal/threads/asks.go` (a video read's verb), `hub/internal/threads/threads.go` (the preamble line), their tests, `hub/internal/server/web/ui.js` (`askHTML`), `hub/internal/server/web/views/threads.js` (`askMeans`, `replyOf`; `resolveAsk` is gone), `hub/internal/server/web/composer.js` (`composerArm`, `composerPickOutcome`, `composerSend`), `hub/internal/server/web/test/ui.test.js`, `app/Life/Sources/AskCards.swift`, `RespondSheet.swift`, `ThreadDetail.swift`, `Models.swift`, `app/LifeTests/DecodeTests.swift` (`testReadCardRespondKeepsItOpen`), `shared/api.md`, `shared/fixtures/`.
+
+## add-0415 · 2026-12-28 · The new-session sheet's picture X is easy to hit too
+- For: everyone (phone and desktop app)
+- Fix: add-0413 gave the X on an attached picture a 36 pt target in the message box, and left out the one on the picture in the new-session sheet. That one is now the same X.
+- How: same merge as add-0008, then `make check` and `make ship`. By hand: `app/Life/Sources/NewThreadSheet.swift` (`RemoveBadge` in place of its own button).
+
+## add-0416 · 2026-12-28 · A picture opened large has a download link
+- For: everyone (web console)
+- Change: A picture clicked in a chat opens large, with its name and "open the file" under it. Beside that there is now "download", which saves it under its own name.
+- How: same merge as add-0008, then `make webcheck` and `ops/hub.sh restart`. By hand: `hub/internal/server/web/views/threads.js` (`openImage`).
+
+## add-0417 · 2026-12-28 · A free shell line takes no file pattern
+- For: everyone (hub)
+- Fix: A proposed shell line that starts with an entry on the hub's free list runs with no approval card, and `ls` is the only entry that ships. The line was refused the free pass for a pipe or a second command, but not for an unquoted `*`, `?` or `[`, which the shell swaps for file names, so a file named like an option could become one. Such a line, and one with a quote left open, now waits for approval. `ls` already refused a pattern in a path, but not one that starts with a dash (`ls -*`); an owner who added entries of their own to `Queue.FreeShell` had no check on those at all.
+- How: same merge as add-0008, then `make check` and `ops/hub.sh restart`. By hand: `hub/internal/actions/actions.go` (`globs`, `freeShell`), `hub/internal/actions/actions_test.go` (`TestFreeShellTakesNoPattern`), `shared/api.md` (POST /api/v1/actions).

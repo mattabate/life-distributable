@@ -102,7 +102,7 @@
         resolved_at: iso(4), kind: 'read', closed: true, folded: 'read', reopen: true, surface: 'any',
         thread_id: TIDY, thread_title: 'Tidy the weekly digest',
         said: 'The digest now goes out Sunday at 8, with the week\'s dates on top and the open asks under them.',
-        outcomes: [{ value: 'done', label: 'Read it' }] },
+        outcomes: [{ value: 'done', label: 'Read' }, { value: '', label: 'Respond' }] },
       // An open read card longer than its window, carrying an .html file:
       // the file draws as a thumbnail with Download / Open in browser, and
       // the body pages five lines a click.
@@ -110,7 +110,7 @@
         thread_id: TIDY, thread_title: 'Tidy the weekly digest',
         detail: '[Weekly digest](/api/v1/blobs/digest-week-34.html)\n\n' + Array.from({ length: 24 }, (_, k) =>
           `- Day ${k + 1}: ${['two asks closed', 'one step skipped', 'a rec accepted', 'the digest sent at 8'][k % 4]}`).join('\n'),
-        outcomes: [{ value: 'done', label: 'Read it' }, { value: '', label: 'Reply' }] },
+        outcomes: [{ value: 'done', label: 'Read' }, { value: '', label: 'Respond' }] },
     ],
     '/board': { surface: 'web', count: 3, working: 1, for_you: { [TRIP]: 2, [TIDY]: 1 },
       reads: {}, installs: {}, first: { [TRIP]: 'act-0002' },

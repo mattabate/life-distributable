@@ -24,19 +24,14 @@ struct RespondSubject {
     var threadTitle: String = ""
     /// The answer chips this card offers, in the hub's order — the card's
     /// own row, never reshuffled. These are the hub's words (`ask.outcomes`, one vocabulary for both surfaces:
-    /// a read card says "Read it", a decision "Decided", an access ask
+    /// a read card says "Read", a decision "Decided", an access ask
     /// "Granted"), decisive first and "Reply" last; an older hub gets
     /// the old three.
     var outcomes: [RespondOutcome] = []
     /// The chip lit when the sheet opens: the card button tapped, or
     /// "Reply" (words alone) when it was opened bare.
     var initial: RespondOutcome = .none
-    /// Can the owner answer with words alone and leave the card open? Every
-    /// card but a read: a read closes when answered, typed or not, so
-    /// the sheet never offers "keep it open" and shows no chip row at all —
-    /// there is nothing to choose.
-    var allowsWordsOnly = true
-    /// A card whose wordless answer says nothing to the session (a read): the
+    /// A card whose wordless close (a read's Read) says nothing to the session: the
     /// hub records it and stops there rather than spinning the session up.
     var silentWithoutWords = false
     /// Send needs words even with an outcome chosen. No card sets it today:
@@ -55,8 +50,8 @@ struct RespondSubject {
     var footer = ""
     enum QuietClose { case cal(String) }
 
-    /// A reminder (`note`): its words close it as read - Respond on a read
-    /// card is its answer, as in the chat.
+    /// A reminder (`note`): its words close it as read, as Read with words
+    /// does on a read card in the chat.
     var wordsClose = false
 
     /// A rec's box names its owner and Send names the pick (RespondModel).
@@ -128,12 +123,11 @@ struct RespondSubject {
         detail = ask.detailWithoutLinks
         threadID = ask.thread_id
         threadTitle = ask.thread_title ?? ""
-        allowsWordsOnly = ask.kind != "read"
         silentWithoutWords = ask.kind == "read"
         outcomes = (ask.outcomes ?? []).map { RespondOutcome(value: $0.value, label: $0.label) }
-        // Words alone is a real chip on every card but a read (the hub puts it
-        // last; a card with no answers at all — a crash — is words only).
-        if allowsWordsOnly, !outcomes.contains(where: { $0.value.isEmpty }) { outcomes.append(.none) }
+        // Words alone is a real chip on every card (the hub puts it last; a
+        // card with no answers at all — a crash — is words only).
+        if !outcomes.contains(where: { $0.value.isEmpty }) { outcomes.append(.none) }
         initial = outcomes.first { $0.value == first } ?? outcomes.first ?? .none
     }
 }
@@ -246,9 +240,9 @@ final class RespondModel {
     /// One sentence saying exactly what Send will do. Responding always means
     /// now and this session, so the sentence only has to explain the outcome.
     var explain: String {
-        // A read card: it closes when answered, and with nothing typed
-        // nothing reaches the session at all.
-        if subject.silentWithoutWords {
+        // A read card's Read: it closes, and with nothing typed nothing
+        // reaches the session at all.
+        if subject.silentWithoutWords, outcome.closes {
             return "This card leaves your board now. Anything you type goes to the session that raised it right away; with nothing typed, nothing wakes."
         }
         if subject.quiet != nil {
@@ -300,9 +294,8 @@ final class RespondModel {
 
     /// Sends it; `finished` runs once it landed (refresh, close the page).
     func submit(hub: HubClient, confirmed: Bool = false, finished: @escaping () async -> Void) {
-        // An empty reply to a read asks first ("Are you sure?" → "Send
-        // without").
-        if subject.silentWithoutWords, !confirmed, !draft.text.contains(where: { !$0.isWhitespace }), attachments.isEmpty {
+        // An empty Read asks first ("Are you sure?" → "Send without").
+        if subject.silentWithoutWords, outcome.closes, !confirmed, !draft.text.contains(where: { !$0.isWhitespace }), attachments.isEmpty {
             confirmingEmpty = true
             return
         }
@@ -352,8 +345,7 @@ final class RespondModel {
 }
 
 /// The outcome chips in the hub's order, as the card's row draws them;
-/// "Reply" is already in `outcomes` wherever words alone is a real answer (a
-/// read card closes either way, so it never gets that chip).
+/// "Reply" (a read's "Respond") is already in `outcomes`.
 struct RespondChips: View {
     let model: RespondModel
     var body: some View {
@@ -401,8 +393,8 @@ struct RespondSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         card
-                        // One outcome is not a choice (a read card): the sheet
-                        // is then purely "reply", and the close is implied.
+                        // One outcome is not a choice (a crash: words only):
+                        // the sheet is then purely "reply".
                         if model.subject.outcomes.count > 1 {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("What happened").font(.caption.weight(.semibold)).foregroundStyle(.secondary)

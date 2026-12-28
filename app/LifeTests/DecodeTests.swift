@@ -65,6 +65,22 @@ final class DecodeTests: XCTestCase {
         XCTAssertEqual(cells.map(\.step), [false, false, false, true])
     }
 
+    /// A read card's Read closes it; its Respond leaves it open and needs words.
+    @MainActor func testReadCardRespondKeepsItOpen() throws {
+        let a = try decode(Ask.self, """
+        {"id":"ask-1a2b3c4d","created_at":"2026-12-27T09:00:00Z","updated_at":"2026-12-27T09:00:00Z",
+         "thread_id":"t-1a2b3c4d","title":"The storage bill doubled","detail":"","kind":"read","surface":"any",
+         "state":"open","check_hint":"","thread_running":false,
+         "outcomes":[{"value":"done","label":"Read"},{"value":"","label":"Respond"}]}
+        """)
+        XCTAssertEqual(RespondSubject(ask: a).outcomes.map(\.label), ["Read", "Respond"])
+        let read = RespondModel(RespondSubject(ask: a, first: "done")), respond = RespondModel(RespondSubject(ask: a))
+        XCTAssertTrue(read.outcome.closes && read.allowEmpty)
+        XCTAssertEqual(respond.outcome.label, "Respond")
+        XCTAssertFalse(respond.outcome.closes || respond.allowEmpty)
+        XCTAssertTrue(respond.explain.contains("stays open"))
+    }
+
     func testLinks() throws {
         let l = try decode(LinkList.self, """
         {"links":[{"name":"planner","title":"Planner"}]}

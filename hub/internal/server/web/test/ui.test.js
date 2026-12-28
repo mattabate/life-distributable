@@ -42,8 +42,7 @@ test('escJS: a quote in an id, label or outcome value stays data in an onclick (
   });
   const base = { id: 'ask-' + Q, thread_id: 't1', title: 'x', kind: 'decision', surface: 'any', state: 'open', open: true, closed: false, created_at: new Date().toISOString() };
   const read = calls(askHTML({ ...base, kind: 'read', outcomes: [{ value: 'done', label: Q }] }));
-  assert.deepEqual(read.find(c => c[0] === 'resolveAsk'), ['resolveAsk', 'ask-' + Q, 'done', Q]);
-  assert.deepEqual(read.find(c => c[0] === 'openRespond'), ['openRespond', 'ask-' + Q]);
+  assert.deepEqual(read.find(c => c[0] === 'openRespond'), ['openRespond', 'ask-' + Q, 'done']);
   const dec = calls(askHTML({ ...base, outcomes: [{ value: Q, label: 'Go' }] }));
   assert.deepEqual(dec.find(c => c[0] === 'openRespond' && c.length === 3), ['openRespond', 'ask-' + Q, Q]);
   assert.deepEqual(dec.find(c => c[0] === 'cardFold'), ['cardFold', 'ask', 'ask-' + Q]);
@@ -417,7 +416,7 @@ const ask = { id: 'ask-1a2b3c4d', thread_id: 't-1a2b3c4d', thread_title: 'Plan l
 // RecStanding): the fixtures carry it the way the wire does.
 const WAITING = { open: false, closed: false }, CLOSED = { open: false, closed: true, reopen: true };
 const DISMISSED = { ...CLOSED, folded: 'dismissed' };
-const readAsk = { ...ask, kind: 'read', outcomes: [{ value: 'done', label: 'Read it' }] };
+const readAsk = { ...ask, kind: 'read', outcomes: [{ value: 'done', label: 'Read' }, { value: '', label: 'Respond' }] };
 
 // One card shape (2026-09-18): the row is the hub's words in the hub's order
 // (decisive first and primary, "Reply" last), then Dismiss — each answer
@@ -450,22 +449,19 @@ test('askHTML / actionHTML: the armed pick is primary, the rest plain', () => {
   const reply = askHTML(ask, false, '');
   assert.match(reply, /<button class="sm primary" onclick="openRespond\('ask-1a2b3c4d',''\)">Reply</);
   assert.doesNotMatch(reply, /suggested|sm primary" onclick="openRespond\('ask-1a2b3c4d','done'\)/);
-  // A read's Respond: outlined until it is on the bar, filled once it is.
-  assert.match(askHTML(readAsk), /<button class="sm suggested" onclick="openRespond\('ask-1a2b3c4d'\)">Respond</);
-  assert.match(askHTML(readAsk, false, 'done'), /<button class="sm primary" onclick="openRespond\('ask-1a2b3c4d'\)">Respond</);
+  // A read's too: whichever of Read and Respond is on the bar is filled.
+  assert.match(askHTML(readAsk, false, 'done'), /<button class="sm primary" onclick="openRespond\('ask-1a2b3c4d','done'\)">Read<\/button><button class="sm" /);
+  assert.match(askHTML(readAsk, false, ''), /<button class="sm primary" onclick="openRespond\('ask-1a2b3c4d',''\)">Respond</);
   assert.match(askHTML({ ...ask, outcomes: undefined }, false, ''), /<button class="sm primary" onclick="openRespond\('ask-1a2b3c4d'\)">Respond</);
   // Install, Restart: one-shot acts, filled as ever.
   assert.match(askHTML({ ...ask, kind: 'error', detail: 'boom' }), /<button class="sm primary" onclick="retryAsk\('ask-1a2b3c4d'\)">Restart</);
 });
 
-// A read card is Respond (blue, arms the reply) + Read (white, the silent
-// close: done with the hub's "Read it", never dismissed). 2026-09-17:
-// "even when I dismiss it, I will have had to read it… respond… takes the
-// place of read, and read effectively takes the place of dismiss".
-test('askHTML in the chat: a read card is Respond (arms the reply) + Read (closes, "Read it")', () => {
+// A read card is Read (your words, then it closes) · Respond (your words, it
+// stays open) · Dismiss (closes, says nothing).
+test('askHTML in the chat: a read card is Read · Respond · Dismiss', () => {
   const h = askHTML(readAsk);
-  assert.match(h, /openRespond\('ask-1a2b3c4d'\)">Respond<[\s\S]*resolveAsk\('ask-1a2b3c4d','done','Read it'\)">Read</);
-  assert.doesNotMatch(h, /resolveAskGlobal|>Done<|>Read it<|>Reply<|>Dismiss<|'dismissed'/);
+  assert.match(h, /<div class="acts"><button class="sm suggested" onclick="openRespond\('ask-1a2b3c4d','done'\)">Read<\/button><button class="sm" onclick="openRespond\('ask-1a2b3c4d',''\)">Respond<\/button><button class="sm" onclick="cardFold\('ask','ask-1a2b3c4d'\)">Dismiss<\/button><\/div>/);
   const other = askHTML(ask);
   // (">Reply<" is the hub's own third outcome since 09-19, asserted above.)
   assert.doesNotMatch(other, />Read<|>Done<|>Respond</);
@@ -487,10 +483,8 @@ test('askHTML: a read card is blue', () => {
   assert.match(askHTML({ ...readAsk, state: 'done', resolution: 'thanks', ...CLOSED }), /^<details class="chat-row" id=/);
 });
 
-// "Once I read it, I can just dismiss it" (2026-08-28) — every open card
-// but a read carries it; a read's white Read button is its silent close
-// (2026-09-17).
-test('askHTML: every open card but a read offers Dismiss', () => {
+// Every open card carries Dismiss, a read's too.
+test('askHTML: every open card offers Dismiss', () => {
   assert.match(askHTML(ask), /Dismiss<\/button>/);
   assert.match(askHTML(ask), /cardFold\('ask','ask-1a2b3c4d'\)/);
   assert.doesNotMatch(askHTML({ ...ask, state: 'done', ...CLOSED }), /Dismiss<\/button>/);
@@ -502,14 +496,13 @@ test('askHTML: every open card but a read offers Dismiss', () => {
   assert.match(gone, /<ul><li>Mon<\/li><li>Tue<\/li><\/ul>/);
   assert.match(gone, /cardFold\('ask','ask-1a2b3c4d',true\)">Reopen</);
   assert.match(askHTML({ ...ask, state: 'dismissed', ...DISMISSED }, true), /data-def="0" open>/);
-  assert.doesNotMatch(askHTML(readAsk), /Dismiss<\/button>/);
-  // A read he marked Read (done, "Read it") is headed "read"; any other close
-  // by its state.
-  const readIt = askHTML({ ...readAsk, state: 'done', resolution: 'Read it', ...CLOSED, folded: 'read' });
+  // A read marked Read (the hub's fold) is headed "read"; any other close by
+  // its state.
+  const readIt = askHTML({ ...readAsk, state: 'done', resolution: 'Read', ...CLOSED, folded: 'read' });
   assert.match(readIt, /^<details class="chat-row" id="ask-card-ask-1a2b3c4d"/);
   assert.match(readIt, /<span class="k">✓ read<\/span>/);
   assert.match(readIt, /Reopen</);
-  assert.match(askHTML({ ...ask, state: 'done', resolution: 'Read it', ...CLOSED }), /<span class="k">✓ done<\/span>/);
+  assert.match(askHTML({ ...ask, state: 'done', resolution: 'Read', ...CLOSED }), /<span class="k">✓ done<\/span>/);
 });
 
 // Every closed card reopens but an install (2026-09-29: "every kind of
@@ -1044,8 +1037,8 @@ test('composerArm: a second card joins the strip, and Send carries them all', as
   composerReset('chat');
   const sent = [];
   composerHTML('chat', { targets: [], when: false, send: p => { sent.push(p); } });
-  const read = { ref: 'ask', kind: 'read', id: 'ask-8d1a', title: 'All three yes', label: 'Replying to', bare: true, confirmEmpty: true,
-    outcome: 'done', outcomes: [{ value: 'done', label: 'Read it' }] };
+  const read = { ref: 'ask', kind: 'read', id: 'ask-8d1a', title: 'All three yes', label: 'Replying to', confirmEmpty: true,
+    outcome: 'done', outcomes: readAsk.outcomes };
   const rec = { ref: 'rec', id: 'rec-62e5', title: 'Average $2,100 into AMZN', label: '💡 Rec', outcome: 'accepted',
     outcomes: [{ value: 'accepted', label: 'Accept' }, { value: 'declined', label: 'Decline' }, { value: '', label: 'Reply' }],
     means: { accepted: 'recorded as accepted', declined: 'recorded as declined', '': 'stays open' } };
@@ -1061,9 +1054,10 @@ test('composerArm: a second card joins the strip, and Send carries them all', as
   const strip = composerReHTML('chat');
   assert.equal((strip.match(/class="reply-strip/g) || []).length, 2);
   // Each strip is its own card (#269): the rec wears its violet, and with the
-  // one box below as the reply there is no Reply chip on either.
+  // one box below as the reply there is no words-only chip on either.
   assert.match(strip, /class="reply-strip violet"/);
-  assert.doesNotMatch(strip, />Reply</);
+  assert.match(strip, />Read</);
+  assert.doesNotMatch(strip, />Reply<|>Respond</);
   assert.match(strip, /All three yes[\s\S]*composerDropRe\('chat',0\)[\s\S]*Average \$2,100[\s\S]*composerDropRe\('chat',1\)/);
   assert.match(strip, /composerPickOutcome\('chat','accepted',1\)/);
   assert.match(strip, /recorded as declined/);
@@ -1103,7 +1097,7 @@ test('composerArm: a second card joins the strip, and Send carries them all', as
 test('composerForget: a card closed outside the bar drops off it, the rest stay', () => {
   composerReset('chat');
   composerHTML('chat', { targets: [], when: false, send: () => {} });
-  const read = { ref: 'ask', id: 'ask-8d1a', title: 'Weekly plan', outcome: 'done', outcomes: [{ value: 'done', label: 'Read it' }] };
+  const read = { ref: 'ask', id: 'ask-8d1a', title: 'Weekly plan', outcome: 'done', outcomes: readAsk.outcomes };
   const dec = { ref: 'ask', id: 'ask-bbd2', title: 'Pick a date', outcome: 'done', outcomes: [{ value: 'done', label: 'Decided' }] };
   composerArm('chat', read);
   composerArm('chat', dec);
@@ -1118,27 +1112,47 @@ test('composerForget: a card closed outside the bar drops off it, the rest stay'
   composerReset('chat');
 });
 
-// A read card armed in the chat is only the banner — "Replying to <title>" and
-// its × — and an empty Send asks first (2026-09-13: "If you don't want
-// anything, you can send it, but then it'll say 'Are you sure?'… 'Send
-// without'"). The second press sends; typing puts plain Send back.
-test('composer: a read reply is a banner, and an empty Send asks "Are you sure?"', async () => {
+// A read card armed on Read: an empty Send asks first, and the second press
+// sends. On Respond, which keeps the card open, words are the point: an empty
+// Send goes nowhere.
+test('composer: a read\'s empty Read asks "Are you sure?", its empty Respond is refused', async () => {
   composerReset('chat');
   const sent = [];
   composerHTML('chat', { targets: [], when: false, send: p => { sent.push(p); },
-    re: { ref: 'ask', id: 'ask-b755', title: 'Movie site shipped', label: 'Replying to', bare: true, confirmEmpty: true,
-      outcome: 'done', outcomes: [{ value: 'done', label: 'Read it' }], means: { done: 'closes' } } });
+    re: { ref: 'ask', id: 'ask-b755', title: 'Movie site shipped', label: 'Replying to', confirmEmpty: true,
+      outcome: 'done', outcomes: readAsk.outcomes } });
   const strip = composerReHTML('chat');
-  assert.match(strip, /Replying to<\/span>[\s\S]*Movie site shipped[\s\S]*composerDropRe/);
-  assert.doesNotMatch(strip, /composerPickOutcome|closes/);
+  assert.match(strip, /Replying to<\/span>[\s\S]*Movie site shipped[\s\S]*composerDropRe[\s\S]*>Read<[\s\S]*>Respond</);
   await composerSend('chat');
   assert.equal(sent.length, 0);
   assert.match(composerActionsHTML('chat'), /Are you sure\?[\s\S]*>Send without</);
+  composerPickOutcome('chat', '');
+  assert.match(composerActionsHTML('chat'), />Send</);
+  // The line under the box, where a refused Send says why.
+  const doc = globalThis.document, oldGet = doc.getElementById;
+  doc.getElementById = id => (id === 'c-chat-err' ? {} : null);
+  // One press: Respond is refused at once, never asked "Are you sure?".
+  await composerSend('chat');
+  doc.getElementById = oldGet;
+  assert.equal(sent.length, 0);
+  assert.match(composerState('chat').err, /Type something first/);
+  assert.doesNotMatch(composerActionsHTML('chat'), /Send without/);
+  composerPickOutcome('chat', 'done');
+  await composerSend('chat');
   await composerSend('chat');
   assert.equal(sent.length, 1);
   assert.equal(sent[0].outcome, 'done');
   assert.equal(sent[0].text, '');
   assert.match(composerActionsHTML('chat'), />Send</);
+  // "Are you sure?" was about the cards armed then: one more takes it back.
+  const card = id => ({ ref: 'ask', id, title: id, confirmEmpty: true, outcome: 'done', outcomes: readAsk.outcomes });
+  composerReset('chat');
+  composerArm('chat', card('ask-b755'));
+  await composerSend('chat');
+  assert.match(composerActionsHTML('chat'), />Send without</);
+  composerArm('chat', card('ask-b756'));
+  assert.doesNotMatch(composerActionsHTML('chat'), /Send without/);
+  assert.equal(sent.length, 1);
   composerReset('chat');
 });
 

@@ -29,6 +29,7 @@ func TestStandingIsTheClientsOldLists(t *testing.T) {
 		{"decision", "", "open", "", "", false, Standing{Open: true, Lane: "mine"}},
 		{"decision", "", "answered", "", "", false, Standing{Lane: "mine"}},
 		{"decision", "", "done", "Read it", "app", false, Standing{Closed: true, Folded: "done", Lane: "mine", Reopen: true}},
+		{"read", "", "done", "Read", "web", false, Standing{Closed: true, Folded: "read", Lane: "mine", Reopen: true}},
 		{"read", "", "done", "Read it", "web", false, Standing{Closed: true, Folded: "read", Lane: "mine", Reopen: true}},
 		{"read", "", "done", "thanks", "claude:thread:t", false, Standing{Closed: true, Lane: "agents", Reopen: true}},
 		{"read", "", "dismissed", "", "app", false, Standing{Closed: true, Folded: "dismissed", Lane: "mine", Reopen: true}},
@@ -92,8 +93,8 @@ func TestStandingIsTheClientsOldLists(t *testing.T) {
 // its own tables before they were deleted (2026-09-26).
 func TestReplyLabelIsTheConsolesWords(t *testing.T) {
 	for _, c := range []struct{ ref, outcome, askKind, want string }{
-		{"ask", "done", "read", "Read it"},
-		{"ask", "", "read", "Replied"}, // a read has no "" button
+		{"ask", "done", "read", "Read"},
+		{"ask", "", "read", "Respond"},
 		{"ask", "wont", "access", "Won't grant"},
 		{"ask", "", "decision", "Reply"},
 		{"ask", "done", "", "Done"}, // the ask is gone
@@ -136,7 +137,7 @@ func TestWatchCard(t *testing.T) {
 	if !IsWatch("read", vid) || IsWatch("decision", vid) || IsWatch("read", "[shot](/api/v1/blobs/sha256/1/2.png)") {
 		t.Error("IsWatch")
 	}
-	if s := AskStanding("read", "read", "done", WatchOutcome.Label, "owner", false); s.Folded != "read" {
+	if s := AskStanding("read", "read", "done", "Watched it", "owner", false); s.Folded != "read" {
 		t.Errorf("a watched card folds as read: %+v", s)
 	}
 }

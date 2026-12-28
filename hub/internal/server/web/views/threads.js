@@ -1535,7 +1535,8 @@ function openImage(url, name, from) {
   box.id = 'lightbox';
   box.innerHTML = `<img src="${esc(url)}" alt="${esc(name || '')}">
     <div class="cap"><span>${esc(name || '')}</span>
-      <a href="${esc(url)}" target="_blank" rel="noopener">open the file</a></div>`;
+      <a href="${esc(url)}" target="_blank" rel="noopener">open the file</a>
+      <a href="${esc(url)}" download="${esc(name || '')}">download</a></div>`;
   box.addEventListener('click', e => { if (e.target.tagName !== 'A') closeImage(); });
   document.body.appendChild(box);
   return true;
@@ -1955,18 +1956,14 @@ async function cancelPrompt(id) {
 // The chips are the HUB's words in the HUB's order (ask.outcomes, per kind,
 // decisive first and "Reply" last — store/close.go AskOutcomes), the
 // order the card's own row draws (2026-09-18: "Buttons are in a
-// different order on the bar than on the card"): a read card says "Read it", a decision
+// different order on the bar than on the card"): a read card says "Read", a decision
 // "Decided", an access ask "Granted". 2026-08-27, shown "Just replying /
 // I did this" on a finding: "you didn't really tell me to do anything here…
 // this is really more like a read". A card with none (a crash) is words only.
 // What each pick does, in words, under the chips — the composer draws this for
-// every box, so an ask says it the same way a rec and a calendar step do. A
-// read card has one pick and no way to keep it open: it closes whether or not
-// he types (2026-08-29: "replying should also close the read ask if I
-// reply directly to that cell").
-const askMeans = (outcomes, kind) => Object.fromEntries(outcomes.map(o =>
-  [o.value, kind === 'read' ? 'the card closes when you send — your words go to the session'
-    : o.value ? 'the card leaves your board when you send' : 'the card stays open — the agent has the ball']));
+// every box, so an ask says it the same way a rec and a calendar step do.
+const askMeans = outcomes => Object.fromEntries(outcomes.map(o =>
+  [o.value, o.value ? 'the card leaves your board when you send' : 'the card stays open — the agent has the ball']));
 // `outcome` is the card button's pick (2026-09-18: each of the hub's words
 // is a button on the card); undefined = no pick yet: "Reply" (value "")
 // where the card offers it, wherever the hub lists it, else the first.
@@ -1975,10 +1972,10 @@ const replyOf = (a, outcome) => {
   const start = outcomes.find(o => !o.value) || outcomes[0];
   return {
     ref: 'ask', id: a.id, title: a.title || '', kind: a.kind || '', outcomes, outcome: outcome === undefined ? start.value : outcome,
-    label: a.kind === 'read' ? 'Replying to' : 'Answering', means: askMeans(outcomes, a.kind),
-    // A read closes either way, so the strip is only the banner (no chip to
-    // pick), and an empty Send asks "Are you sure?" first (2026-09-13).
-    bare: a.kind === 'read', confirmEmpty: a.kind === 'read',
+    label: a.kind === 'read' ? 'Replying to' : 'Answering', means: askMeans(outcomes),
+    // An empty Send on a read's Read asks "Are you sure?" first; on its
+    // Respond it needs words, like any other card's.
+    confirmEmpty: a.kind === 'read',
     href: `#/sessions/${a.thread_id || chatState.id}/${a.id}`, focus: 'focusAsk',
   };
 };
@@ -2164,26 +2161,15 @@ async function chatSendNow(p, re) {
   refreshBadges();
 }
 
-// The card buttons that do NOT go through the composer: the silent closes
-// (Dismiss; a read's Read) and their undo (Reopen). One POST, nothing
-// relayed, nobody told, then the chat redraws with the card folded or back.
-// `note` is the resolution written on an ask: the read card's white Read
-// button sends the hub's own word for its one outcome ("Read it"), so the
-// closed card says what he did and the hub folds it like a dismissed one.
+// The card buttons that do NOT go through the composer: the silent close
+// (Dismiss) and its undo (Reopen). One POST, nothing relayed, nobody told,
+// then the chat redraws with the card folded or back.
 async function cardMove(path, body, word, id) {
   const ok = await act(() => post(path, body), word, async () => { await refreshThread(chatState.id, true); refreshBadges(); });
   // A refused close: the redraw may keep the same node, so the grey comes off here.
   if (!ok && id) document.getElementById('ask-card-' + id)?.classList.remove('closing');
   return ok;
 }
-// The card folds at the press, like the desktop's, not after the thread's
-// seven reads come back; a refused close redraws it open again.
-const resolveAsk = (id, state, note) => {
-  const el = document.getElementById('ask-card-' + id);
-  if (el && state !== 'open') el.classList.add('closing');
-  if (state !== 'open') composerForget('chat', 'ask', id);
-  return cardMove(`/asks/${id}/resolve`, note ? { state, note } : { state }, note || 'ask ' + state, id);
-};
 // cardFold: THE Dismiss (back=false) and Reopen (back=true) of every chat
 // card — one call, the endpoint per card kind in this one table (three
 // hand-written pairs until review-primitives step 7). A rec's dismiss is the
@@ -2193,6 +2179,8 @@ const CARD_FOLD = {
   action: (id, back) => [`/actions/${id}/${back ? 'reopen' : 'dismiss'}?via=web`, {}, back ? 'reopened' : 'dismissed'],
   rec: (id, back) => [`/recs/${id}/decide`, back ? { status: 'proposed' } : { status: 'expired', note: 'dismissed' }, back ? 'reopened' : 'dismissed'],
 };
+// The card folds at the press, like the desktop's, not after the thread's
+// seven reads come back; a refused close redraws it open again.
 const cardFold = (ref, id, back) => {
   const el = document.getElementById('ask-card-' + id);
   if (el && !back) el.classList.add('closing');
