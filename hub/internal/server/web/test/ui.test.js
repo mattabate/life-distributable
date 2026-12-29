@@ -1144,13 +1144,18 @@ test('composer: a read\'s empty Read asks "Are you sure?", its empty Respond is 
   assert.equal(sent[0].outcome, 'done');
   assert.equal(sent[0].text, '');
   assert.match(composerActionsHTML('chat'), />Send</);
-  // "Are you sure?" was about the cards armed then: one more takes it back.
+  // "Are you sure?" was about the cards armed then: one more, or one fewer,
+  // takes it back.
   const card = id => ({ ref: 'ask', id, title: id, confirmEmpty: true, outcome: 'done', outcomes: readAsk.outcomes });
   composerReset('chat');
   composerArm('chat', card('ask-b755'));
   await composerSend('chat');
   assert.match(composerActionsHTML('chat'), />Send without</);
   composerArm('chat', card('ask-b756'));
+  assert.doesNotMatch(composerActionsHTML('chat'), /Send without/);
+  await composerSend('chat');
+  assert.match(composerActionsHTML('chat'), />Send without</);
+  composerDropRe('chat', 1);
   assert.doesNotMatch(composerActionsHTML('chat'), /Send without/);
   assert.equal(sent.length, 1);
   composerReset('chat');
