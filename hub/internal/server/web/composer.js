@@ -382,7 +382,7 @@ function composerPickOutcome(key, v, i) {
 function composerDropRe(key, i) {
   const st = composerState(key);
   if (!i) st.re = st.also.shift() || null; else st.also.splice(i - 1, 1);
-  if (!st.re && st.arm === SEND_ARM) { st.arm = null; composerDrawActions(key); }
+  if (st.arm === SEND_ARM) composerDisarm(key); // "Are you sure?" was about the cards before
   composerDrawRe(key);
   const box = document.getElementById(cdom(key) + '-draft');
   if (box) box.focus();
