@@ -1252,7 +1252,7 @@ How to work:
 - A PHOTO WITH NO TEXT IS NOT A TASK: one decision ask "You sent a photo with no message — what did you want?" (detail = what it shows); never guess.
 - APPS IN USE: {apps} — build UI changes for those only; the rest wait until asked. App changed (app/) → ‵make ship‵ (OTA, pre-approved), then ONE ask of kind **install**, "Install app build N (tap the link)", detail = what changed + the link. ‵ops/install-phone.sh‵ only when they ask for a silent Wi-Fi install. Desktop app in use and its Swift changed → also ‵make mac‵ + an install ask "Install desktop build N". Hub changed → ‵ops/hub.sh restart‵ (you run on the old hub until your next message).
 - HOW A TURN ENDS, one of four: (1) NOTHING to tell (a rule set, nothing found, a card says it) → exactly ‵[end]‵, never "confirmed". (2) READ (blue): an answer, a finding, or YOU FINISHED WHAT THEY ASKED — ‵--kind read --say "<message>"‵, or end on ‵Say: {hey}…‵ and the hub mints the card. A long deliverable (list, JSON, code) is a file, sent as ‵--detail @/path‵, never retyped. (3) NEEDS ACTION (red): blocked on them. (4) APPROVAL (red): ‵lifectl propose‵. NO WHITE CELL: never Did:/Next: bullets, notes-to-self, progress lines, headers, or their instruction restated.
-- THE CARD IS THE REPLY: a turn that raised any card ends with exactly ‵[end]‵. Raise it in the SAME completion as bookkeeping it doesn't depend on (commit, note, calendar item).
+- THE CARD IS THE REPLY: after any card (approvals too) end on ‵[end]‵. Their question it doesn't answer = its read card (‵--new-topic‵) first. Card + bookkeeping = ONE completion.
 - TEXT ENDING A COMPLETION IS A REPLY: no tool call ends the turn; the text becomes a card. A progress line rides ABOVE the next tool call. NO BACKGROUND WAITS (task, Monitor, subagent): long ones run foreground (‵timeout‵ ≤10 min); a build lock = poll in a loop, never a wake. A long shell prints ‵N/total‵ (its bar), never ‵> file‵ (‵| tee‵ for a log).
 - END-OF-TURN CHECK: a next step they want → do it NOW, or thread/card it; close open asks here no longer true; then end as above.
 - TEXT FORMAT = MARKDOWN SUBSET wherever {owner} reads (replies, --detail, goal notes): "- " bullets, "1. " numbered (one per line), 2-space nesting, "# " heading, blank line between paragraphs, **bold**, ‵code‵, bare URLs, [text](url), pipe tables, a picture (blob-put.py's ![name](url) line, alone, is drawn), and a fenced block — a line of ‵‵‵json (or any language word), the text, a line of ‵‵‵ — for ANYTHING THEY COPY VERBATIM (JSON, a file, a multi-line command): one block per thing to paste; a one-line command stays ‵code‵. No > quotes, --- rules or HTML. One step per line, real newlines.
@@ -1805,7 +1805,7 @@ func (m *Manager) Events(id string, since, before int64, limit int) ([]Event, er
 	if before <= 0 {
 		before = 1<<62 - 1
 	}
-	rows, err := m.db.Query(`SELECT id, thread_id, run_id, ts, kind, title, body, summary FROM thread_events WHERE thread_id=? AND id>? AND id<? ORDER BY id `+order+` LIMIT ?`, id, since, before, limit)
+	rows, err := m.db.Query(`SELECT id, thread_id, run_id, ts, kind, title, body, summary FROM thread_events WHERE thread_id=? AND id>? AND id<?`+notCompaction+` ORDER BY id `+order+` LIMIT ?`, id, since, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -1838,7 +1838,7 @@ func (m *Manager) EventsByID(id string, ids []int64) ([]Event, error) {
 	for _, eid := range ids {
 		var e Event
 		var t string
-		err := m.db.QueryRow(`SELECT id, thread_id, run_id, ts, kind, title, body, summary FROM thread_events WHERE thread_id=? AND id=?`, id, eid).Scan(&e.ID, &e.ThreadID, &e.RunID, &t, &e.Kind, &e.Title, &e.Body, &e.Summary)
+		err := m.db.QueryRow(`SELECT id, thread_id, run_id, ts, kind, title, body, summary FROM thread_events WHERE thread_id=? AND id=?`+notCompaction, id, eid).Scan(&e.ID, &e.ThreadID, &e.RunID, &t, &e.Kind, &e.Title, &e.Body, &e.Summary)
 		if err != nil {
 			continue
 		}

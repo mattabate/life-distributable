@@ -1890,12 +1890,22 @@ const eventBodyMax = 4000
 // (ghp_ + 29 of its 36) and was stored as is.
 func clip(s string) string { return truncate(secrets.Redact(s), eventBodyMax) }
 
+// compactionSummary opens the summary the CLI hands a session it compacted.
+const compactionSummary = "This session is being continued from a previous conversation"
+
+// notCompaction keeps the summaries stored before parseEvents dropped them out
+// of every read; the rows stay.
+const notCompaction = ` AND NOT (kind='text' AND body LIKE '` + compactionSummary + `%')`
+
 // parseEvents turns one stream-json line into zero or more events. Shapes
 // (claude -p --output-format stream-json --verbose):
 //
 //	{"type":"assistant","message":{"content":[{"type":"text"|"thinking"|"tool_use",...}]}}
 //	{"type":"user","message":{"content":[{"type":"tool_result","content":...}]}}
 //	{"type":"system"|"result"|"rate_limit_event",...}   (handled by tail / ignored)
+//
+// Text on a "user" line is the CLI talking to the session, never the session's
+// words: after a compaction it prints the summary that way.
 func parseEvents(line string) []Event {
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -1924,6 +1934,9 @@ func parseEvents(line string) []Event {
 	}
 	var out []Event
 	for _, b := range blocks {
+		if msg.Type == "user" && b.Type != "tool_result" {
+			continue
+		}
 		switch b.Type {
 		case "text":
 			if s := strings.TrimSpace(b.Text); s != "" {
@@ -2210,7 +2223,8 @@ var sayLine = regexp.MustCompile(`(?i)^\s*\**say\**\s*:\**\s*(.+?)\s*$`)
 // when there are any — is the card's detail: a reply is something to hear
 // plus, possibly, a list of discrete steps. An opening Say runs on to the first blank line,
 // so a message longer than one line is still one message; a closing Say is
-// its one line. A "say:" inside the body stays where it is.
+// its one line. A "say:" inside the body stays where it is, unless it opens a
+// paragraph with a greeting.
 func splitSay(text string) (rest, say string) {
 	lines := strings.Split(strings.TrimSpace(text), "\n")
 	first, last := -1, -1
@@ -2236,6 +2250,21 @@ func splitSay(text string) (rest, say string) {
 	if last > first {
 		if m := sayLine.FindStringSubmatch(lines[last]); m != nil {
 			return strings.TrimSpace(strings.Join(lines[:last], "\n")), m[1]
+		}
+	}
+	// A working note, then a paragraph "Say: Hey <name>, …", then the steps:
+	// the greeting makes it the message, not body.
+	fence := false
+	for i, l := range lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "```") {
+			fence = !fence
+		}
+		if fence || i == 0 || strings.TrimSpace(lines[i-1]) != "" {
+			continue
+		}
+		if m := sayLine.FindStringSubmatch(l); m != nil && spokenOpener.MatchString(m[1]) {
+			after, say := splitSay(strings.Join(lines[i:], "\n"))
+			return strings.TrimSpace(strings.Join(lines[:i], "\n") + "\n" + after), say
 		}
 	}
 	return text, ""
@@ -2416,6 +2445,40 @@ func stripEndSentinel(text string) string {
 	return strings.TrimSpace(endSentinelLine.ReplaceAllString(text, ""))
 }
 
+// quietNote: a reply that closes on the sentinel under a working note. The
+// token says there is nothing for the owner, and the note is not addressed to
+// them (toOwner). finishTurn keeps it a fold line in the tool chain, unless
+// the owner wrote lately (ownerWrote): an answer is not lost to a stray token.
+func quietNote(text string) bool {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	return isEndSentinel(lines[len(lines)-1]) && !toOwner(stripEndSentinel(text))
+}
+
+// toOwner: the reply is addressed to the owner: a "Say:", a greeting at its
+// start, or a question.
+func toOwner(text string) bool {
+	_, say := splitSay(text)
+	return say != "" || spokenOpener.MatchString(strings.TrimSpace(text)) || replyKind(text, "") == "decision"
+}
+
+// ownerWrote: the owner wrote to this process, or to its session in the last
+// day, or a note runs a turn of theirs again (noAnswerNote, resumeNote), or
+// nothing on record opened the process. It does not ask about the turn: a
+// background task that comes back, a message that lands as a turn ends, or a
+// retry on a new process puts the answer in a turn somebody else opened. A
+// note too many before an answer lost. A session's opening message has the
+// owner's role whoever wrote it (sendBy), so the author decides: a brief from
+// another session or the hub is not theirs. Caller holds m.mu.
+func (m *Manager) ownerWrote(r run) bool {
+	var own, opened int
+	err := m.db.QueryRow(`SELECT
+		COALESCE(SUM((role='owner' AND author IN ('owner','')) OR (role='system' AND (text LIKE '`+noAnswerTag+`%' OR text LIKE '`+restartTag+`%'))), 0),
+		COALESCE(SUM(`+ofProcess+` AND (role='owner' OR kind IN ('checkin','relay','todo'))), 0)
+		FROM thread_messages WHERE thread_id=?4 AND (ts>=?5 OR `+ofProcess+`)`,
+		append(processArgs(r), r.thread, ts(time.Now().Add(-24*time.Hour)))...).Scan(&own, &opened)
+	return err != nil || own > 0 || opened == 0
+}
+
 // spokenReplyMax is the longest line a plain reply is read as — the ≤700
 // characters sessions are told to keep a spoken message under (notify/voice.go
 // bounds it at 1500). Past it the line is cut at the last sentence end, else
@@ -2487,6 +2550,11 @@ func (m *Manager) finishTurn(r run, h heldResult) run {
 	now := time.Now()
 	ok := 1
 	kind, role, text := "message", "claude", strings.TrimSpace(env.Result)
+	// A compaction summary is the CLI's note to the session, never its answer:
+	// as a result it counts as no reply, so silentEnd below runs the turn again.
+	if strings.HasPrefix(text, compactionSummary) {
+		text = ""
+	}
 	// The card is the reply: a turn that raised a card ends
 	// on EndSentinel alone, and the hub stores that as an empty reply. The
 	// streamed text event still holds the token, so the de-dup below matches
@@ -2535,6 +2603,8 @@ func (m *Manager) finishTurn(r run, h heldResult) run {
 	if env.SessionID != "" {
 		m.db.Exec(`UPDATE threads SET claude_session_id=? WHERE id=?`, env.SessionID, threadID)
 	}
+	// Before any card is made from it: a key in a reply is on no card and no row.
+	text = secrets.Redact(text)
 	// Asks raised during this turn (`lifectl ask add`, tied by LIFE_RUN_ID,
 	// not yet linked to a reply). Fallback: NEEDS YOU lines in the reply
 	// still become asks when the agent made none itself — belt and braces so
@@ -2569,9 +2639,14 @@ func (m *Manager) finishTurn(r run, h heldResult) run {
 	// its text: that row is red, and the error card carries it too.
 	folded := false
 	if ok == 1 && text != "" {
-		if len(fresh) == 0 && m.proposedThisTurn(threadID) {
+		own := m.ownerWrote(r)
+		if len(fresh) == 0 && (m.proposedThisTurn(threadID) && !(own && toOwner(text)) || quietNote(text) && !own) {
 			// An approval card is the card too: the reply beside it would be a
-			// second card saying the same thing.
+			// second card saying the same thing. Not when the owner wrote
+			// lately (ownerWrote) and the reply is addressed to them: that
+			// is their answer, and the approval may be about something else.
+			// A working note above the sentinel is no card either
+			// (quietNote).
 			folded = true
 			text = ""
 		} else if len(fresh) == 0 {
@@ -2645,7 +2720,6 @@ func (m *Manager) finishTurn(r run, h heldResult) run {
 	if !folded {
 		m.db.Exec(`DELETE FROM thread_events WHERE id = (SELECT MAX(id) FROM thread_events WHERE thread_id=? AND run_id=? AND kind='text') AND body=?`, threadID, turn, clip(streamed))
 	}
-	text = secrets.Redact(text)
 	tok := h.Tok
 	res, _ := m.db.Exec(`INSERT INTO thread_messages (thread_id, ts, role, kind, text, cost_usd, tok_in, tok_out, tok_cache_read, tok_cache_write, run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
 		threadID, ts(now), role, kind, text, cost, tok.In, tok.Out, tok.CacheRead, tok.CacheWrite, turn)

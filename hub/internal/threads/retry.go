@@ -98,8 +98,12 @@ func (m *Manager) requeueTurn(turnID string) int {
 func (m *Manager) resumeNote(threadID, text string) {
 	m.db.Exec(`INSERT INTO thread_messages (thread_id, ts, role, kind, text, queued) VALUES (?,?,?,?,?,1)`,
 		threadID, ts(time.Now()), "system", "message",
-		fmt.Sprintf("[restart] The previous turn stopped with an error (%s). Pick up where it left off; if the work was already finished, say so in one line.", firstLine(text, 120)))
+		fmt.Sprintf("%s The previous turn stopped with an error (%s). Pick up where it left off; if the work was already finished, say so in one line.", restartTag, firstLine(text, 120)))
 }
+
+// restartTag opens resumeNote's line: the turn it runs again may have been the
+// owner's (ownerWrote).
+const restartTag = "[restart]"
 
 // retryTransient: the turn died on something the provider will probably not
 // do twice. Put its messages back on the queue, kill the process, start a new
