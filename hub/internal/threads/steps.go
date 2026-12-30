@@ -156,7 +156,7 @@ func (m *Manager) Steps(id string) ([]StepCount, error) {
 
 	// Only the skinny columns: a count must never pay for the bodies (the
 	// events of this thread carry the tool output, megabytes of it).
-	evs, err := m.db.Query(`SELECT id, run_id, ts, kind FROM thread_events WHERE thread_id=? ORDER BY id`, id)
+	evs, err := m.db.Query(`SELECT id, run_id, ts, kind FROM thread_events WHERE thread_id=?`+notCompaction+` ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}

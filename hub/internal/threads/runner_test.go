@@ -1148,7 +1148,8 @@ func TestTextBesideACardIsFolded(t *testing.T) {
 }
 
 // A closing reply brings its own spoken sentence on a "Say:" line, first or
-// last; the card is what is left. A "say:" in the middle is body.
+// last; the card is what is left. A "say:" in the middle is body, unless it
+// opens a paragraph with a greeting.
 func TestSplitSay(t *testing.T) {
 	for _, c := range []struct{ in, rest, say string }{
 		{"Say: Hey Alex, the puzzle thread is finished.\n\nThread finished\n\nNothing open.", "Thread finished\n\nNothing open.", "Hey Alex, the puzzle thread is finished."},
@@ -1157,6 +1158,12 @@ func TestSplitSay(t *testing.T) {
 		{"Filed a rec.", "Filed a rec.", ""},
 		// An opening message may wrap: it runs to the first blank line.
 		{"Say: Hey Alex, the build is up.\nIt leads with what it spoke.\n\n1. Tap Install.\n2. Open Sessions.", "1. Tap Install.\n2. Open Sessions.", "Hey Alex, the build is up. It leads with what it spoke."},
+		// Under a working note, a paragraph that greets the owner is the message;
+		// one in a fence, or with no greeting, is body.
+		{"The card is up.\n\nSay: Hey Alex, the call was silent.\nSorry.\n\n1. Approve it.", "The card is up.\n\n1. Approve it.", "Hey Alex, the call was silent. Sorry."},
+		{"The form is:\n\n```\n\nSay: Hey Alex, hello.\n```\n\nDone.", "The form is:\n\n```\n\nSay: Hey Alex, hello.\n```\n\nDone.", ""},
+		{"Notes.\n\nSay: nothing yet.\n\nDone.", "Notes.\n\nSay: nothing yet.\n\nDone.", ""},
+		{"", "", ""},
 	} {
 		rest, say := splitSay(c.in)
 		if rest != c.rest || say != c.say {

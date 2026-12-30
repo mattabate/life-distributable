@@ -692,13 +692,8 @@ struct ThreadDetail: View {
         let running: [TurnTask] = thread.status == "running" ? [] : hubActions
         let tasks: [TurnTask] = thread.turn_tasks ?? []
         if !tasks.isEmpty {
-            // The desktop's rows are boxes: both edges on the message rows',
-            // not indented under the dot.
-            #if targetEnvironment(macCatalyst)
-            let inset: CGFloat = 0
-            #else
-            let inset: CGFloat = 26
-            #endif
+            // The rows are boxes: both edges on the message rows', not
+            // indented under the dot.
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(tasks, id: \.self) { k in
                     let tid: String = k.id ?? ""
@@ -708,7 +703,7 @@ struct ThreadDetail: View {
                     }
                 }
             }
-            .padding(.leading, inset).padding(.horizontal).padding(.top, 4)
+            .padding(.horizontal).padding(.top, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         // Each line says who is doing it: the session's helpers sit under its
