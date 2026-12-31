@@ -20,6 +20,11 @@ import (
 var Schema = []string{
 	`CREATE TABLE IF NOT EXISTS sync_runs (id INTEGER PRIMARY KEY, name TEXT NOT NULL, started TEXT NOT NULL, ended TEXT NOT NULL, ok INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '');`,
 	`CREATE INDEX IF NOT EXISTS sync_runs_name ON sync_runs(name, id);`,
+	// Once: a login's user half inside an error stored before httpx blanked it.
+	`UPDATE sync_runs SET error = substr(error, 1, instr(error,'://')+2) || 'REDACTED' || substr(error, instr(error,':***@')+4) WHERE error LIKE '%://%:***@%'`,
+	// What that one cannot cut: a broken address quoted whole, a second login
+	// in one error, a login with no password. The text goes, the run stays.
+	`UPDATE sync_runs SET error = 'an older error, removed: it may have quoted a login' WHERE replace(error,'://REDACTED@','://') LIKE '%://%@%' OR error LIKE 'parse "%' OR error LIKE '%: parse "%' OR error LIKE '%unsupported protocol scheme%' OR error LIKE '%no Host in request URL%'`,
 }
 
 type Log struct{ db *store.DB }

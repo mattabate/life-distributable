@@ -65,6 +65,21 @@ func TestScrubStoredHubKeys(t *testing.T) {
 	}
 }
 
+// A hub that ran the scrub before Redact knew a starred-out login runs it
+// again: the setting's name moved on with the shape.
+func TestScrubRunsAgainForAStarredLogin(t *testing.T) {
+	m, _, _ := setup(t)
+	m.db.Exec(`INSERT INTO thread_messages (thread_id, ts, role, kind, text) VALUES ('t','2026-01-01T00:00:00Z','owner','message','Get "https://US/ER@USERHALF:***@feed.example.com/x": timeout')`)
+	m.db.Exec(`DELETE FROM settings WHERE key LIKE 'secrets_scrubbed:%'`)
+	m.db.SetSetting("secrets_scrubbed:4", "2026-01-01T00:00:00Z")
+	m.scrubStoredSecrets()
+	var left int
+	m.db.QueryRow(`SELECT COUNT(*) FROM thread_messages WHERE text LIKE '%USERHALF%'`).Scan(&left)
+	if left != 0 {
+		t.Fatal("a starred-out login kept its user half in a stored row")
+	}
+}
+
 // A decider code pasted in lowercase is the code (the phone uppercases), so
 // the SQL's narrowing must not drop it: GLOB is case-sensitive.
 func TestScrubStoredLowercaseDeciderCode(t *testing.T) {

@@ -53,6 +53,8 @@ func TestRedact(t *testing.T) {
 		{"gh" + "p_" + fill, fill, "[redacted GitHub token]"},
 		{"key=" + "AI" + "za" + fill[:35] + ".", fill[:35], "key=[redacted Google API key]."},
 		{"https://" + "user0123:" + fill + "@bank.example.com/access", fill, "https://[redacted login]@bank.example.com/access"},
+		{"Get \"https://" + "user0123:***@bank.example.com/access\"", "user0123", "Get \"https://[redacted login]@bank.example.com/access\""},
+		{"Get \"https://" + "us/ e r@0123:***@bank.example.com/access\"", "0123", "Get \"https://[redacted login]@bank.example.com/access\""},
 		{"s" + "1.some-session-0000aaaa." + strings.Repeat("0f", 32), "0f0f", "[redacted session token]"},
 		// The hub's other keys (server/sessiontoken.go): a linked hub's door
 		// key, the phone scanner's drop key, the console's cookie.

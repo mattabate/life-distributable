@@ -129,4 +129,7 @@ var shapes = []struct {
 	{regexp.MustCompile(`(?i)\b[0-9A-HJKMNP-TV-Z]{5}(?:[-\x{2010}\x{2011}\x{2012}\x{2013}\x{2014}\x{2212}][0-9A-HJKMNP-TV-Z]{5}){3}\b`), "[redacted decider code]", digit},
 	// user:password@ inside a URL.
 	{regexp.MustCompile(`(https?://)[^\s/:@"'<>]{1,80}:[^\s/:@"'<>]{8,}@`), "${1}[redacted login]@", nil},
+	// The same with the password already starred out, as Go prints it: the user
+	// half can be secret too, and it is printed decoded, a "/", "@" or space included.
+	{regexp.MustCompile(`(https?://)[^\r\n"'<>]{1,200}:\*{3}@`), "${1}[redacted login]@", nil},
 }

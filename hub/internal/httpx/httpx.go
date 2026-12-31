@@ -48,7 +48,7 @@ func JSON(ctx context.Context, c *http.Client, method, u string, hdr map[string]
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u, rd)
 	if err != nil {
-		return err
+		return ScrubURLError(err)
 	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
@@ -111,41 +111,96 @@ func Bytes(c *http.Client, req *http.Request, max int64) ([]byte, error) {
 // secretParams are query names whose value is a credential. A transport
 // failure (timeout, DNS, reset) is a *url.Error that prints the whole request
 // URL, query and all, and that string can land in a stored error or a page.
-// net/http strips only a userinfo password.
 var secretParams = map[string]bool{"key": true, "api_key": true, "apikey": true, "access_token": true,
 	"token": true, "refresh_token": true, "client_secret": true, "secret": true, "password": true, "code": true}
 
-// ScrubURLError blanks credential query values in a *url.Error's URL, so a
-// failed request's message names the endpoint but never the key it carried.
+// ScrubURLError blanks a login (user:password@) and credential query values in
+// a *url.Error's URL, so a failed request's message names the endpoint but
+// never the key it carried. net/http hides only the password of a login, and
+// some services hand out an access URL whose user half is secret too.
 func ScrubURLError(err error) error {
 	var ue *url.Error
-	if !errors.As(err, &ue) {
+	if !errors.As(err, &ue) || ue.URL == "REDACTED" { // not one, or done already
 		return err
 	}
-	u, perr := url.Parse(ue.URL)
-	if perr != nil {
-		// Unparseable: keep nothing past the path.
-		if i := strings.IndexByte(ue.URL, '?'); i >= 0 {
-			ue.URL = ue.URL[:i] + "?REDACTED"
+	old := ue.Error()
+	scrubURL(ue)
+	// A caller's fmt.Errorf around it fixed its text before the scrub. Only
+	// this error's own words are cleaned: an address the caller puts in the
+	// text itself, or a second joined error, is the caller's to scrub.
+	if msg := strings.ReplaceAll(err.Error(), old, ue.Error()); msg != err.Error() {
+		return &reworded{err, msg}
+	}
+	return err
+}
+
+// reworded is an error with its text replaced and its chain kept.
+type reworded struct {
+	error
+	msg string
+}
+
+func (e *reworded) Error() string { return e.msg }
+func (e *reworded) Unwrap() error { return e.error }
+
+func scrubURL(ue *url.Error) {
+	// hide drops the whole address and the reason, which can quote a piece of
+	// it (a failed lookup names the host); a timeout or a cancel stays one.
+	hide := func(why string) {
+		cause := errors.New(why)
+		if ue.Timeout() || errors.Is(ue.Err, context.DeadlineExceeded) {
+			cause = context.DeadlineExceeded
+		} else if errors.Is(ue.Err, context.Canceled) {
+			cause = context.Canceled
 		}
-		return err
+		ue.URL, ue.Err = "REDACTED", cause
 	}
-	if u.RawQuery == "" {
-		return err
+	// net/http prints the user half decoded, so it may hold a "/", "?" or
+	// space that a parse would take for the end of the host: that shape is cut
+	// out of the text first.
+	s := ue.URL
+	if i, j := strings.Index(s, "://"), strings.LastIndex(s, ":***@"); i >= 0 && j > i {
+		s = s[:i+3] + "REDACTED@" + s[j+len(":***@"):]
 	}
-	q := u.Query()
-	changed := false
+	u, perr := url.Parse(s)
+	if perr != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
+		// Not a web address, so nobody can say which part is the login.
+		hide("not a valid address")
+		return
+	}
+	// A login pasted with a raw "/", "?" or "#" in it: the parse took a piece
+	// of it for the host, and its "@" is still to come. So an "@" after the
+	// host is one too many where a login was read, and where none was, one with
+	// a ":" before it. Harmless addresses of that shape are hidden with it.
+	_, rest, _ := strings.Cut(s, "://")
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	at := strings.LastIndex(rest, "@")
+	if at > end && (u.User != nil || strings.Contains(rest[:at], ":")) {
+		hide("address hidden, it may hold a login")
+		return
+	}
+	if u.User != nil {
+		u.User = url.User("REDACTED")
+	}
+	q, qerr := url.ParseQuery(u.RawQuery)
+	hit := false
 	for k := range q {
 		if secretParams[strings.ToLower(k)] {
 			q[k] = []string{"REDACTED"}
-			changed = true
+			hit = true
 		}
 	}
-	if changed {
+	if qerr != nil {
+		u.RawQuery = "REDACTED"
+	} else if hit {
 		u.RawQuery = q.Encode()
+	}
+	if u.User != nil || hit || qerr != nil {
 		ue.URL = u.String()
 	}
-	return err
 }
 
 // Read is Bytes for a response the caller already has (after Retry429, say):
@@ -171,7 +226,7 @@ func Read(resp *http.Response, max int64) ([]byte, error) {
 func Do(ctx context.Context, c *http.Client, method, u string, hdr map[string]string, body io.Reader, max int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
-		return nil, err
+		return nil, ScrubURLError(err)
 	}
 	for k, v := range hdr {
 		req.Header.Set(k, v)
@@ -213,7 +268,7 @@ func retry429(ctx context.Context, retries int, backoff time.Duration, do func()
 	for attempt := 0; ; attempt++ {
 		resp, err := do()
 		if err != nil || resp.StatusCode != http.StatusTooManyRequests {
-			return resp, err
+			return resp, ScrubURLError(err)
 		}
 		resp.Body.Close()
 		if attempt >= retries {
