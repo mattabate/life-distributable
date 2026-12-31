@@ -3,8 +3,10 @@ package httpx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +64,91 @@ func TestTransportErrorScrubsQueryKey(t *testing.T) {
 	plain := errors.New("x?key=1")
 	if ScrubURLError(plain) != plain {
 		t.Fatal("plain error rewritten")
+	}
+}
+
+// net/http hides a login's password and prints its user; both are secret.
+func TestTransportErrorScrubsLogin(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	host := strings.TrimPrefix(srv.URL, "http://")
+	srv.Close()
+	for _, c := range []struct{ u, keep string }{
+		{"http://USERHALF:PASSHALF@" + host + "/accounts?pending=1", "http://REDACTED@" + host + "/accounts?pending=1"},
+		{"http://USERHALF@" + host + "/accounts?token=TOKENHALF", "token=REDACTED"},
+		{"http://USERHALF:PASSHALF@bad host/accounts?key=TOKENHALF", "not a valid address"},
+		{"http://USERHALF:PASSHALF", "not a valid address"},
+		// Printed decoded, the slash and the space would end the host early.
+		{"http://USER%2FHALF:PASSHALF@" + host + "/accounts", "http://REDACTED@" + host + "/accounts"},
+		{"http://USER%20HALF:PASSHALF@" + host + "/accounts", "http://REDACTED@" + host + "/accounts"},
+		// Parsed without an error, and still no web address.
+		{"USERHALF:PASSHALF@" + host + "/accounts", "not a valid address"},
+		{"http//USERHALF:PASSHALF@" + host + "/accounts", "not a valid address"},
+		{"http://" + host + "/accounts?key=TOKENHALF%zz", "/accounts?REDACTED"},
+	} {
+		_, err := Do(context.Background(), nil, "GET", c.u, nil, nil, 0)
+		var out any
+		jerr := JSON(context.Background(), nil, "GET", c.u, nil, nil, &out)
+		for _, err := range []error{err, jerr} {
+			if err == nil {
+				t.Fatalf("%s: no error", c.keep)
+			}
+			msg := err.Error()
+			if strings.Contains(msg, "HALF") || !strings.Contains(msg, c.keep) {
+				t.Errorf("err = %s, want %s in it", msg, c.keep)
+			}
+		}
+	}
+}
+
+// A timeout stays one after its address is blanked, readable or not.
+func TestScrubKeepsTheCause(t *testing.T) {
+	for _, u := range []string{"http://USER HALF:***@feed.example.com/x", "http://bad host/HALF", "http://USER/HALF:PASSHALF@feed.example.com/x"} {
+		for _, cause := range []error{context.DeadlineExceeded, context.Canceled} {
+			err := ScrubURLError(&url.Error{Op: "Get", URL: u, Err: cause})
+			err = ScrubURLError(err) // twice is once
+			if !errors.Is(err, cause) || strings.Contains(err.Error(), "HALF") {
+				t.Errorf("err = %v", err)
+			}
+		}
+	}
+}
+
+// A login pasted unescaped: the parse takes its first piece for the host, and
+// the failed lookup quotes that piece.
+func TestTransportErrorHidesARawLogin(t *testing.T) {
+	for _, u := range []string{"https://USERHALF/x:PASSHALF@h.example.com/a", "https://USERHALF:12/PASSHALF@h.example.com/a",
+		"https://USERHALF?x:PASSHALF@h.example.com/a", "https://USERHALF#x:PASSHALF@h.example.com/a",
+		"https://USER:PA@USERHALF/PASSHALF@h.example.com/a", "https://USER:***@USERHALF/PASSHALF@h.example.com/a",
+		"https://me@mail.example:12/PASSHALF@h.example.com/a", "https://US/ER@mail.example:PASSHALF@h.example.com/a"} {
+		err := ScrubURLError(&url.Error{Op: "Get", URL: u, Err: errors.New("dial tcp: lookup USERHALF: no such host")})
+		if strings.Contains(err.Error(), "HALF") {
+			t.Errorf("err = %v", err)
+		}
+	}
+	// An "@" in a path with no ":" before it is an ordinary address.
+	const cal = "https://api.example.com/calendars/me@mail.example/events?from=10:00"
+	if err := ScrubURLError(&url.Error{Op: "Get", URL: cal, Err: errors.New("EOF")}); !strings.Contains(err.Error(), cal) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// The caller's own request inside Retry429 fails with the same error.
+func TestRetry429ScrubsTransportError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	u := strings.Replace(srv.URL, "://", "://USERHALF:PASSHALF@", 1) + "/x?key=TOKENHALF"
+	srv.Close()
+	_, err := Retry429(context.Background(), 1, func() (*http.Response, error) { return http.Get(u) })
+	if err == nil || strings.Contains(err.Error(), "HALF") {
+		t.Fatalf("err = %v", err)
+	}
+	// Wrapped by the caller first, its text already holds the address.
+	_, err = Retry429(context.Background(), 1, func() (*http.Response, error) {
+		_, err := http.Get(u)
+		return nil, fmt.Errorf("feed: %w", err)
+	})
+	var ue *url.Error
+	if !errors.As(err, &ue) || !strings.HasPrefix(err.Error(), "feed: Get ") || strings.Contains(err.Error(), "HALF") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

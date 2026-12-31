@@ -10,7 +10,7 @@ import (
 
 // scrubKey: bump the suffix when secrets.Redact learns a shape, and the next
 // start scrubs the stored rows for it once.
-const scrubKey = "secrets_scrubbed:4" // 2: the decider code, in any case (GLOB is case-sensitive, so the SQL takes both); 3: the door, drop and browser keys, Stripe, Slack app, Hugging Face and the guard's other vendors; 4: the hub's own token (secrets.Known)
+const scrubKey = "secrets_scrubbed:5" // 2: the decider code, in any case (GLOB is case-sensitive, so the SQL takes both); 3: the door, drop and browser keys, Stripe, Slack app, Hugging Face and the guard's other vendors; 4: the hub's own token (secrets.Known); 5: a login whose password is already starred out
 
 // scrubStoredSecrets runs secrets.Redact once over the chat already stored:
 // the keys pasted or printed before the hub redacted on the way in. The SQL
