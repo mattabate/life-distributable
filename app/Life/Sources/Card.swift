@@ -252,20 +252,7 @@ struct Card: View {
             if let meta { meta }
             if let extra, extraShown { extra }
             if !buttons.isEmpty {
-                FlowChips {
-                    ForEach(buttons) { b in
-                        // A link opens first, then `act` (Install closes the ask too).
-                        Button { tap(b) } label: {
-                            // One capsule for every word, a faint wash until
-                            // it is the armed pick, then filled: arming never
-                            // changes the row's width.
-                            Text(b.label).font(.zoomed(size: 14, weight: .semibold))
-                                .foregroundStyle(b.primary ? Color.white : tint)
-                                .padding(.horizontal, 11).padding(.vertical, 4)
-                                .background(b.primary ? tint : tint.opacity(0.1), in: Capsule())
-                        }.buttonStyle(.plain).padding(.trailing, 6)
-                    }
-                }.disabled(busy).padding(.top, 2)
+                pageButtons.disabled(busy).padding(.top, 2)
             }
             if let trail { trail }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
@@ -277,6 +264,33 @@ struct Card: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
         .padding(.vertical, 6)
+    }
+
+    /// The open card's buttons. The phone keeps them on one line: closer
+    /// together, and with five of them less room inside each. Only words too
+    /// wide even for that (longer labels) wrap. The desktop has the room.
+    @ViewBuilder private var pageButtons: some View {
+        #if targetEnvironment(macCatalyst)
+        FlowChips { ForEach(buttons) { b in capsule(b, side: 11).padding(.trailing, 6) } }
+        #else
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { ForEach(buttons) { b in capsule(b, side: 11) } }
+            HStack(spacing: 5) { ForEach(buttons) { b in capsule(b, side: 7) } }
+            FlowRow(spacing: 6) { ForEach(buttons) { b in capsule(b, side: 11) } }
+        }
+        #endif
+    }
+
+    /// One capsule for every word, a faint wash until it is the armed pick,
+    /// then filled: arming never changes the row's width.
+    private func capsule(_ b: CardButton, side: CGFloat) -> some View {
+        // A link opens first, then `act` (Install closes the ask too).
+        Button { tap(b) } label: {
+            Text(b.label).font(.zoomed(size: 14, weight: .semibold))
+                .foregroundStyle(b.primary ? Color.white : tint)
+                .padding(.horizontal, side).padding(.vertical, 4)
+                .background(b.primary ? tint : tint.opacity(0.1), in: Capsule())
+        }.buttonStyle(.plain)
     }
 
     /// The head line's grey: the console's muted on the desktop.
