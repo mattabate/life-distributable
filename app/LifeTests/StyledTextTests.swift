@@ -49,3 +49,60 @@ final class StyledTextTests: XCTestCase {
         XCTAssertGreaterThan(inkDepth(text), 0.9)
     }
 }
+
+/// An open card's buttons stay on one line on the phone: a card with four or
+/// five is as tall as a card with one.
+@MainActor
+final class CardButtonRowTests: XCTestCase {
+    private let sets: [(title: String, tint: Color, words: [String])] = [
+        ("Renew the library card before Friday.", .red, ["I did this", "Won't do", "Reply", "Dismiss"]),
+        ("A new build is ready to install.", .teal, ["Installed", "Won't install", "Reply", "Dismiss"]),
+        ("No reply yet. Do you want to nudge?", .red, ["Nudge", "Wait 7 days", "Drop", "Reply", "Dismiss"]),
+    ]
+
+    private func card(_ i: Int, _ words: [String], armed: String? = nil) -> Card {
+        Card(tint: sets[i].tint, mark: "circle", caption: "DO", title: sets[i].title,
+             buttons: words.map { CardButton(label: $0, primary: $0 == armed) })
+    }
+
+    private func height(_ v: some View, _ width: CGFloat) -> CGFloat {
+        UIHostingController(rootView: v).sizeThatFits(in: CGSize(width: width, height: 2000)).height
+    }
+
+    func testButtonsStayOnOneLine() {
+        for width in [393.0, 402.0, 440.0] {
+            for (i, s) in sets.enumerated() {
+                let one = height(card(i, [s.words[0]]), width)
+                XCTAssertEqual(height(card(i, s.words), width), one, accuracy: 1, "\(s.words) wraps at \(width)")
+                XCTAssertEqual(height(card(i, s.words, armed: s.words[1]), width), one, accuracy: 1, "armed \(s.words) wraps at \(width)")
+            }
+        }
+        // The measure sees a wrap: words too wide for any one line get a second.
+        let long = ["Installed on this Mac", "Won't install it", "Reply to them", "Dismiss"]
+        XCTAssertGreaterThan(height(card(0, long), 393), height(card(0, [long[0]]), 393) + 10)
+    }
+
+    /// The same cards as a picture in the test result, to look at.
+    func testCardShot() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let list = VStack(spacing: 10) {
+            card(0, sets[0].words)
+            card(1, sets[1].words)
+            card(2, sets[2].words)
+            card(2, sets[2].words, armed: "Wait 7 days")
+        }.background(Color(.systemBackground))
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: height(list, 393) + 120)
+        window.rootViewController = UIHostingController(rootView: list)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: .now + 1)
+        let img = UIGraphicsImageRenderer(size: window.bounds.size).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let shot = XCTAttachment(image: img)
+        shot.name = "card-buttons"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}
