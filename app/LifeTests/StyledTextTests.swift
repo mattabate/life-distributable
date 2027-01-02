@@ -50,6 +50,66 @@ final class StyledTextTests: XCTestCase {
     }
 }
 
+/// A card's steps on the phone: the buttons sit under the words, never beside
+/// them.
+@MainActor
+final class CardStepsTests: XCTestCase {
+    private let words = [
+        "Take the old router off the shelf and note the name on it (5 min)",
+        "Plug the new one into the wall socket by the desk and wait for the light to turn white, which can take a while (10 min)",
+        "Join its network from the phone; the password is on the card in the box, fine to change later (2 min)",
+        "Put the old router in the recycling bag (3 min)",
+    ]
+
+    private func list(_ steps: [CalStep], armed: [Int: String] = [:]) -> some View {
+        CalStepsList(calID: "cal-test", steps: steps, stage: StepStage(armed: armed, arm: { _, _ in }))
+            .environment(HubClient())
+    }
+
+    private func height(_ v: some View, _ width: CGFloat) -> CGFloat {
+        UIHostingController(rootView: v).sizeThatFits(in: CGSize(width: width, height: 3000)).height
+    }
+
+    /// 343 is the card's inside on a 393-point phone.
+    func testButtonsSitUnderTheWords() {
+        let short = height(list([CalStep(n: 1, title: "Go", state: "open", mark: "todo")]), 343)
+        let closed = height(list([CalStep(n: 1, title: "Go", state: "done", mark: "done")]), 343)
+        XCTAssertGreaterThan(short, closed + 25, "the buttons have a line of their own")
+        // The whole row is the words': this one takes two lines, not five.
+        let long = height(list([CalStep(n: 1, title: words[0], state: "open", mark: "todo")]), 343)
+        XCTAssertLessThan(long, short + 25)
+        // A pick changes the colours only: the button line keeps its height.
+        let shortPicked = height(list([CalStep(n: 1, title: "Go", state: "open", mark: "todo")], armed: [1: "done"]), 343)
+        XCTAssertEqual(shortPicked, short, accuracy: 0.5)
+        let picked = height(list([CalStep(n: 1, title: words[0], state: "open", mark: "todo")], armed: [1: "done"]), 343)
+        XCTAssertEqual(picked, long, accuracy: 0.5)
+    }
+
+    /// The card as a picture in the test result, to look at.
+    func testStepsShot() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        var steps = words.enumerated().map { CalStep(n: $0.offset + 1, title: $0.element, state: "open", mark: "todo") }
+        steps[0].state = "done"; steps[0].mark = "done"
+        let card = Card(tint: .red, mark: "hand.raised.fill", caption: "do", title: "Set up the new router",
+                        text: "Four steps, about 20 minutes.",
+                        extra: AnyView(list(steps, armed: [2: "done", 3: "wont"])), extraShown: true)
+            .environment(HubClient()).background(Color(.systemBackground))
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: height(card, 393) + 120)
+        window.rootViewController = UIHostingController(rootView: card)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: .now + 1)
+        let img = UIGraphicsImageRenderer(size: window.bounds.size).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let shot = XCTAttachment(image: img)
+        shot.name = "card-steps"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}
+
 /// An open card's buttons stay on one line on the phone: a card with four or
 /// five is as tall as a card with one.
 @MainActor

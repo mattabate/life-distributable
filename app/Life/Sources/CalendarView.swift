@@ -1434,7 +1434,7 @@ struct CalEntrySheet: View {
 /// (a coming row).
 /// `stage` (the chat card): Did it · Skip · Reply arm the chat bar instead,
 /// and nothing moves until Send. The rows are then the card's own, redrawn as
-/// it reloads.
+/// it reloads; on the phone their buttons sit under the words (cardRows).
 struct StepStage {
     /// Each step's pick on the bar, by step number, so the rows redraw as the
     /// bar changes.
@@ -1457,6 +1457,50 @@ struct CalStepsList: View {
     private var steps: [CalStep] { answered ?? given }
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+        rows
+        #else
+        if calID != nil, let stage { cardRows(stage) } else { rows }
+        #endif
+    }
+
+    #if !targetEnvironment(macCatalyst)
+    /// A chat card's steps on the phone: the words take the card's width,
+    /// their buttons the line below, a hairline between steps. Beside the
+    /// words, three buttons left them a third of the row.
+    private func cardRows(_ stage: StepStage) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(steps) { s in
+                Divider()
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Group {
+                        if s.isOpen { Image(systemName: "circle") } else { Text(s.glyph) }
+                    }.foregroundStyle(.secondary).frame(width: 18)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.title)
+                            .strikethrough(s.mark == "wont")
+                            .foregroundStyle(s.isOpen ? .primary : .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if s.isOpen {
+                            HStack(spacing: 6) {
+                                staged(s, "done", "Did it", stage)
+                                staged(s, "wont", "Skip", stage)
+                                staged(s, "", "Reply", stage)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if !s.isOpen { Text(s.state).font(.caption).foregroundStyle(.secondary) }
+                }
+                .font(.subheadline)
+                .padding(.vertical, 10)
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+    }
+    #endif
+
+    private var rows: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(steps) { s in
                 HStack(spacing: 8) {
@@ -1493,25 +1537,23 @@ struct CalStepsList: View {
     }
 
     /// One staged button: filled while it is the step's pick on the bar.
-    @ViewBuilder private func staged(_ s: CalStep, _ v: String, _ label: String, _ stage: StepStage) -> some View {
+    /// Picked or not it is one drawn shape in one font, so a pick changes the
+    /// fill only and the button keeps its size. Its own fill: a system
+    /// prominent button greys out in a window that is not key.
+    private func staged(_ s: CalStep, _ v: String, _ label: String, _ stage: StepStage) -> some View {
         let id = "step-\(s.n)-\(v.isEmpty ? "reply" : v == "done" ? "done" : "skip")"
-        if stage.armed[s.n] == v {
-            // Its own fill: a system prominent button greys out in a window
-            // that is not key.
-            Button { stage.arm(s, v) } label: {
-                #if targetEnvironment(macCatalyst)
-                Text(label).font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Web.accent, in: RoundedRectangle(cornerRadius: 5))
-                #else
-                Text(label).foregroundStyle(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Color.accentColor, in: Capsule())
-                #endif
-            }.buttonStyle(.plain).accessibilityIdentifier(id)
-        } else {
-            Button(label) { stage.arm(s, v) }.controlSize(.small).buttonStyle(.bordered).accessibilityIdentifier(id)
-        }
+        let on = stage.armed[s.n] == v
+        return Button { stage.arm(s, v) } label: {
+            #if targetEnvironment(macCatalyst)
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(on ? Color.white : Color.primary)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(on ? AnyShapeStyle(Web.accent) : AnyShapeStyle(.fill.tertiary), in: RoundedRectangle(cornerRadius: 5))
+            #else
+            Text(label).font(.subheadline.weight(.medium)).foregroundStyle(on ? Color.white : Color.primary)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.fill.tertiary), in: Capsule())
+            #endif
+        }.buttonStyle(.plain).accessibilityIdentifier(id)
     }
 
     private func close(_ n: Int, _ outcome: String) async {
